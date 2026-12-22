@@ -1,0 +1,16 @@
+# Template Konfigurasi Production (salin ke .env sebelum deploy)
+CI_ENVIRONMENT = production
+
+app.baseURL = 'https://domain-anda.com/'
+app.indexPage = ''
+app.defaultLocale = 'id'
+app.appTimezone = 'Asia/Jakarta'
+app.forceGlobalSecureRequests = true
+
+# Isi kredensial database production di server (jangan commit .env asli)
+# database.default.hostname = localhost
+# database.default.database = nama_database
+# database.default.username = nama_user
+# database.default.password = password_database
+# database.default.DBDriver = MySQLi
+# database.default.port = 3306
