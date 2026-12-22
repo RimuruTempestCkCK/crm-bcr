@@ -42,7 +42,7 @@ class AuthFilter implements FilterInterface
         if (
             ! $user
             || (int) ($user['is_active'] ?? 0) !== 1
-            || ! in_array($user['role'] ?? '', ['Superadmin', 'Admin'], true)
+            || ! in_array($user['role'] ?? '', ['Superadmin', 'Admin', 'Sales'], true)
         ) {
             session()->destroy();
             if ($isApi) {
@@ -53,6 +53,17 @@ class AuthFilter implements FilterInterface
             }
 
             return redirect()->to('/login')->with('error', 'Akun Anda tidak aktif atau telah dinonaktifkan.');
+        }
+
+        // Batasi halaman khusus Admin/Superadmin agar tidak dapat diakses langsung oleh Sales
+        if (($user['role'] ?? '') === 'Sales' && ! $isApi) {
+            $path = trim($request->getPath(), '/');
+            $restricted = ['marketing', 'laporan', 'users', 'sales-team'];
+            foreach ($restricted as $prefix) {
+                if ($path === $prefix || str_starts_with($path, $prefix . '/')) {
+                    return redirect()->to('/dashboard')->with('error', 'Halaman tersebut hanya dapat diakses oleh Admin atau Superadmin.');
+                }
+            }
         }
 
         // Sinkronkan nama & role terbaru dari database ke sesi

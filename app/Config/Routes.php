@@ -29,47 +29,47 @@ $routes->group('', ['filter' => 'auth'], static function (RouteCollection $route
         $routes->get('bootstrap', 'Api\CrmApi::bootstrap');
 
         // Leads (Prospek, Agenda, Transaksi & KPR)
-        $routes->get('leads', 'Api\CrmApi::listLeads');
-        $routes->post('leads', 'Api\CrmApi::createLead');
-        $routes->put('leads/(:num)', 'Api\CrmApi::updateLead/$1');
-        $routes->post('leads/(:num)', 'Api\CrmApi::updateLead/$1');
-        $routes->delete('leads/(:num)', 'Api\CrmApi::deleteLead/$1');
+        $routes->get('leads', 'Api\LeadApi::listLeads');
+        $routes->post('leads', 'Api\LeadApi::createLead');
+        $routes->put('leads/(:num)', 'Api\LeadApi::updateLead/$1');
+        $routes->post('leads/(:num)', 'Api\LeadApi::updateLead/$1');
+        $routes->delete('leads/(:num)', 'Api\LeadApi::deleteLead/$1');
 
         // Units (Stok Unit)
-        $routes->get('units', 'Api\CrmApi::listUnits');
-        $routes->post('units', 'Api\CrmApi::createUnit');
-        $routes->put('units/(:num)', 'Api\CrmApi::updateUnit/$1');
-        $routes->delete('units/(:num)', 'Api\CrmApi::deleteUnit/$1');
+        $routes->get('units', 'Api\UnitApi::listUnits');
+        $routes->post('units', 'Api\UnitApi::createUnit');
+        $routes->put('units/(:num)', 'Api\UnitApi::updateUnit/$1');
+        $routes->delete('units/(:num)', 'Api\UnitApi::deleteUnit/$1');
 
         // Ad Spends (Biaya Iklan)
-        $routes->get('ad-spends', 'Api\CrmApi::listAdSpends');
-        $routes->post('ad-spends', 'Api\CrmApi::saveAdSpend');
-        $routes->delete('ad-spends/(:num)', 'Api\CrmApi::deleteAdSpend/$1');
+        $routes->get('ad-spends', 'Api\MarketingApi::listAdSpends');
+        $routes->post('ad-spends', 'Api\MarketingApi::saveAdSpend');
+        $routes->delete('ad-spends/(:num)', 'Api\MarketingApi::deleteAdSpend/$1');
 
         // Marketing Contents (Konten ASTA)
-        $routes->get('contents', 'Api\CrmApi::listContents');
-        $routes->post('contents', 'Api\CrmApi::createContent');
-        $routes->put('contents/(:num)', 'Api\CrmApi::updateContent/$1');
-        $routes->post('contents/(:num)', 'Api\CrmApi::updateContent/$1');
-        $routes->delete('contents/(:num)', 'Api\CrmApi::deleteContent/$1');
+        $routes->get('contents', 'Api\MarketingApi::listContents');
+        $routes->post('contents', 'Api\MarketingApi::createContent');
+        $routes->put('contents/(:num)', 'Api\MarketingApi::updateContent/$1');
+        $routes->post('contents/(:num)', 'Api\MarketingApi::updateContent/$1');
+        $routes->delete('contents/(:num)', 'Api\MarketingApi::deleteContent/$1');
 
         // Sales Targets (Target Penjualan)
-        $routes->get('targets', 'Api\CrmApi::listTargets');
-        $routes->post('targets', 'Api\CrmApi::saveTargets');
-        $routes->put('targets', 'Api\CrmApi::saveTargets');
+        $routes->get('targets', 'Api\TeamUserApi::listTargets');
+        $routes->post('targets', 'Api\TeamUserApi::saveTargets');
+        $routes->put('targets', 'Api\TeamUserApi::saveTargets');
 
         // Users & Sales
-        $routes->get('users', 'Api\CrmApi::listUsers');
-        $routes->post('users', 'Api\CrmApi::createUser');
-        $routes->put('users/(:num)', 'Api\CrmApi::updateUser/$1');
-        $routes->post('users/(:num)', 'Api\CrmApi::updateUser/$1');
-        $routes->delete('users/(:num)', 'Api\CrmApi::deleteUser/$1');
+        $routes->get('users', 'Api\TeamUserApi::listUsers');
+        $routes->post('users', 'Api\TeamUserApi::createUser');
+        $routes->put('users/(:num)', 'Api\TeamUserApi::updateUser/$1');
+        $routes->post('users/(:num)', 'Api\TeamUserApi::updateUser/$1');
+        $routes->delete('users/(:num)', 'Api\TeamUserApi::deleteUser/$1');
 
         // Sales Team CRUD
-        $routes->get('sales', 'Api\CrmApi::listSales');
-        $routes->post('sales', 'Api\CrmApi::createSale');
-        $routes->put('sales/(:num)', 'Api\CrmApi::updateSale/$1');
-        $routes->post('sales/(:num)', 'Api\CrmApi::updateSale/$1');
-        $routes->delete('sales/(:num)', 'Api\CrmApi::deleteSale/$1');
+        $routes->get('sales', 'Api\TeamUserApi::listSales');
+        $routes->post('sales', 'Api\TeamUserApi::createSale');
+        $routes->put('sales/(:num)', 'Api\TeamUserApi::updateSale/$1');
+        $routes->post('sales/(:num)', 'Api\TeamUserApi::updateSale/$1');
+        $routes->delete('sales/(:num)', 'Api\TeamUserApi::deleteSale/$1');
     });
 });

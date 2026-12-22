@@ -7,7 +7,9 @@
     <title><?= esc($title ?? 'BCR | CRM & Penjualan') ?></title>
     <link rel="icon" type="image/png" href="<?= base_url('logo-bcr.png') ?>" />
     <link rel="apple-touch-icon" href="<?= base_url('logo-bcr.png') ?>" />
-    <link rel="stylesheet" href="<?= base_url('style.css') ?>?v=<?= @filemtime(FCPATH . 'style.css') ?: 1 ?>" />
+    <?php foreach (['css/base-layout.css', 'css/components.css', 'css/modals-alerts.css', 'css/responsive-print.css'] as $cssFile): ?>
+      <link rel="stylesheet" href="<?= base_url($cssFile) ?>?v=<?= @filemtime(FCPATH . $cssFile) ?: 1 ?>" />
+    <?php endforeach; ?>
   </head>
   <body data-page="<?= (int) ($pageId ?? 0) ?>">
     <script>
@@ -34,13 +36,18 @@
         logoutUrl: <?= json_encode(base_url('logout')) ?>,
         csrfHeader: <?= json_encode(csrf_header()) ?>,
         csrfHash: <?= json_encode(csrf_hash()) ?>,
+        flashError: <?= json_encode(session()->getFlashdata('error')) ?>,
         user: {
+          id: <?= json_encode((int) (session('user_id') ?? 0)) ?>,
           name: <?= json_encode(session('user_name') ?? 'Abdul Wahid') ?>,
           role: <?= json_encode(session('user_role') ?? 'Admin') ?>,
-          isSuperadmin: <?= json_encode((session('user_role') ?? 'Admin') === 'Superadmin') ?>
+          isSuperadmin: <?= json_encode((session('user_role') ?? 'Admin') === 'Superadmin') ?>,
+          isSales: <?= json_encode((session('user_role') ?? 'Admin') === 'Sales') ?>
         }
       };
     </script>
-    <script src="<?= base_url('app.js') ?>?v=<?= @filemtime(FCPATH . 'app.js') ?: 1 ?>"></script>
+    <?php foreach (['js/core.js', 'js/ui.js', 'js/dashboard.js', 'js/leads.js', 'js/units.js', 'js/marketing.js', 'js/reports.js', 'js/team-users.js', 'app.js'] as $jsFile): ?>
+      <script src="<?= base_url($jsFile) ?>?v=<?= @filemtime(FCPATH . $jsFile) ?: 1 ?>"></script>
+    <?php endforeach; ?>
   </body>
 </html>

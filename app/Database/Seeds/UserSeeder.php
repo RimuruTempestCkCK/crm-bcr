@@ -26,9 +26,18 @@ class UserSeeder extends Seeder
                 'updated_at'    => $now,
             ],
             [
+                'name'          => 'Koordinator CRM',
+                'email'         => 'koordinator@bcr.id',
+                'role'          => 'Admin',
+                'password_hash' => $hash,
+                'is_active'     => 1,
+                'created_at'    => $now,
+                'updated_at'    => $now,
+            ],
+            [
                 'name'          => 'Nadia Putri',
                 'email'         => 'nadia@bcr.id',
-                'role'          => 'Admin',
+                'role'          => 'Sales',
                 'password_hash' => $hash,
                 'is_active'     => 1,
                 'created_at'    => $now,
@@ -37,7 +46,7 @@ class UserSeeder extends Seeder
             [
                 'name'          => 'Arif Rahman',
                 'email'         => 'arif@bcr.id',
-                'role'          => 'Admin',
+                'role'          => 'Sales',
                 'password_hash' => $hash,
                 'is_active'     => 1,
                 'created_at'    => $now,
@@ -46,7 +55,7 @@ class UserSeeder extends Seeder
             [
                 'name'          => 'Dina Safitri',
                 'email'         => 'dina@bcr.id',
-                'role'          => 'Admin',
+                'role'          => 'Sales',
                 'password_hash' => $hash,
                 'is_active'     => 1,
                 'created_at'    => $now,
@@ -55,7 +64,7 @@ class UserSeeder extends Seeder
             [
                 'name'          => 'Rizky Pratama',
                 'email'         => 'rizky@bcr.id',
-                'role'          => 'Admin',
+                'role'          => 'Sales',
                 'password_hash' => $hash,
                 'is_active'     => 1,
                 'created_at'    => $now,

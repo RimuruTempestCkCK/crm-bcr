@@ -73,7 +73,7 @@ class Auth extends BaseController
         if (
             ! $user
             || (int) ($user['is_active'] ?? 0) !== 1
-            || ! in_array($user['role'] ?? '', ['Superadmin', 'Admin'], true)
+            || ! in_array($user['role'] ?? '', ['Superadmin', 'Admin', 'Sales'], true)
             || ! password_verify($password, (string) ($user['password_hash'] ?? ''))
         ) {
             return redirect()->back()

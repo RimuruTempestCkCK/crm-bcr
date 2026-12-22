@@ -7,7 +7,9 @@
     <title><?= esc($title ?? 'Masuk | BCR CRM & Penjualan') ?></title>
     <link rel="icon" type="image/png" href="<?= base_url('logo-bcr.png') ?>" />
     <link rel="apple-touch-icon" href="<?= base_url('logo-bcr.png') ?>" />
-    <link rel="stylesheet" href="<?= base_url('style.css') ?>?v=<?= @filemtime(FCPATH . 'style.css') ?: 1 ?>" />
+    <?php foreach (['css/base-layout.css', 'css/auth.css'] as $cssFile): ?>
+      <link rel="stylesheet" href="<?= base_url($cssFile) ?>?v=<?= @filemtime(FCPATH . $cssFile) ?: 1 ?>" />
+    <?php endforeach; ?>
   </head>
   <body class="auth-page">
     <div class="auth-card auth-split">
