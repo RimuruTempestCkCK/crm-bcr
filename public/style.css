@@ -1365,6 +1365,34 @@ body.collapsed aside .nav-parent {
     flex: 1;
     justify-content: center;
   }
+  .top .tools {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .top .tools .select,
+  .top .tools .date-range {
+    grid-column: 1 / -1;
+    width: 100%;
+  }
+  .top .tools .select select {
+    width: 100%;
+  }
+  .top .tools .date-range {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: center;
+    gap: 6px;
+  }
+  .top .tools .date-range input[type="date"] {
+    width: 100%;
+    min-width: 0;
+  }
+  .top .tools > .btn {
+    width: 100%;
+    justify-content: center;
+  }
 }
 @media (max-width: 560px) {
   .topbar-name,
@@ -1424,23 +1452,6 @@ body.collapsed aside .nav-parent {
   }
   .top {
     gap: 14px;
-  }
-  .top .tools {
-    width: 100%;
-  }
-  .top .tools > * {
-    flex: 1;
-  }
-  .date-range {
-    flex-basis: 100%;
-    width: 100%;
-  }
-  .date-range input[type="date"] {
-    flex: 1;
-    width: 0;
-  }
-  .top .select select {
-    width: 100%;
   }
   .btn,
   select,
