@@ -47,9 +47,18 @@ abstract class BaseApiController extends BaseController
 
     protected function input(): array
     {
-        $json = $this->request->getJSON(true);
-        if (is_array($json)) {
-            return $json;
+        $contentType = strtolower($this->request->getHeaderLine('Content-Type'));
+        if (str_contains($contentType, 'application/json')) {
+            $body = trim((string) $this->request->getBody());
+            if ($body === '') {
+                return [];
+            }
+            $json = json_decode($body, true);
+            if (is_array($json)) {
+                return $json;
+            }
+
+            return [];
         }
 
         return $this->request->getPost() ?: [];
