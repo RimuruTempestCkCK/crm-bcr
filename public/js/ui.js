@@ -149,11 +149,11 @@ function roleMenuGroups() {
       {
         group: "ALUR SALES",
         items: [
-          { pg: 0, label: "Home Sales", ic: "dash" },
-          { pg: 1, label: "Customer Saya", ic: "people" },
+          { pg: 0, label: "Home Sales", ic: "home" },
+          { pg: 1, label: "Customer Saya", ic: "contact" },
           { pg: 2, label: "Jadwal & Visit", ic: "calendar" },
-          { pg: 3, label: "Stok Unit", ic: "home" },
-          { pg: 4, label: "Booking Saya", ic: "money" },
+          { pg: 3, label: "Stok Unit", ic: "units" },
+          { pg: 4, label: "Booking Saya", ic: "booking" },
         ],
       },
     ];
@@ -164,20 +164,20 @@ function roleMenuGroups() {
         group: "TIM MANAGER",
         items: [
           { pg: 0, label: "Dashboard Manager", ic: "dash" },
-          { pg: 1, label: "Customer Tim", ic: "people" },
+          { pg: 1, label: "Customer Tim", ic: "contact" },
           { pg: 2, label: "Jadwal & Visit Tim", ic: "calendar" },
-          { pg: 4, label: "Booking Tim", ic: "money" },
-          { pg: 3, label: "Stok Unit", ic: "home" },
+          { pg: 4, label: "Booking Tim", ic: "booking" },
+          { pg: 3, label: "Stok Unit", ic: "units" },
         ],
       },
     ];
   }
   if (isApprover) {
     const items = [
-      { pg: 9, label: "Antrean Approval", ic: "check", badge },
+      { pg: 9, label: "Antrean Approval", ic: "approval", badge },
       { pg: 0, label: "Dashboard Eksekutif", ic: "dash" },
-      { pg: 4, label: "Semua Booking", ic: "money" },
-      { pg: 3, label: "Stok Unit", ic: "home" },
+      { pg: 4, label: "Semua Booking", ic: "booking" },
+      { pg: 3, label: "Stok Unit", ic: "units" },
     ];
     if (Number(approverStage) >= 2) items.push({ pg: 5, label: "Marketing", ic: "ads", drop: "mkt" });
     return [
@@ -193,16 +193,16 @@ function roleMenuGroups() {
   }
   const utama = [
     { pg: 0, label: "Dashboard CRM", ic: "dash" },
-    ...(isSuperadmin ? [{ pg: 9, label: "Antrean Approval", ic: "check", badge }] : []),
-    { pg: 1, label: "Customer & Lead Lock", ic: "people" },
+    ...(isSuperadmin ? [{ pg: 9, label: "Antrean Approval", ic: "approval", badge }] : []),
+    { pg: 1, label: "Customer & Lead Lock", ic: "contact" },
     { pg: 2, label: "Jadwal & Visit", ic: "calendar" },
-    { pg: 3, label: "Master Stok Unit", ic: "home" },
-    { pg: 4, label: "Booking & KPR", ic: "money" },
+    { pg: 3, label: "Master Stok Unit", ic: "units" },
+    { pg: 4, label: "Booking & KPR", ic: "booking" },
   ];
   const master = [
     { pg: 5, label: "Marketing", ic: "ads", drop: "mkt" },
-    { pg: 8, label: "Tim & Target Sales", ic: "people" },
-    { pg: 7, label: isSuperadmin ? "Kelola User & Role" : "Daftar User", ic: "users" },
+    { pg: 8, label: "Tim & Target Sales", ic: "target" },
+    { pg: 7, label: isSuperadmin ? "Kelola User & Role" : "Daftar User", ic: "userCog" },
     { pg: 10, label: "Pengaturan Tarif", ic: "sliders" },
   ];
   return [
@@ -304,11 +304,11 @@ function render() {
       isApprover ? `Antrean persetujuan ${approverLabels[approverStage] || ""} · Tahap ${approverStage} dari 3` : "Monitoring seluruh antrean approval GM → CMO → Management",
       canEditSettings ? "Ubah tarif PPN, komisi, payment term, SLA & rumus perhitungan" : "Tarif & rumus aktif sistem (hanya Superadmin / Management yang dapat mengubah)",
     ][pg];
-  let topAction = pg === 6 ? `<button class="btn" onclick="printReport()">Cetak</button><button class="btn primary" onclick="download()">${icon("download", 16)}Ekspor CSV</button>` : "";
+  let topAction = pg === 6 ? `<button class="btn primary" onclick="download()">${icon("download", 16)}Ekspor CSV</button>` : "";
   let dateControls = dated
     ? `<div class="select">${icon("calendar", 18)}<select aria-label="Periode" onchange="setPeriod(this.value)">${opts(dates, period)}</select></div><div class="date-range"><input type="date" aria-label="Dari tanggal" value="${esc(iso(base()))}" max="${esc(iso(today))}" onchange="setDateRange(this.value, null)"><span class="muted">–</span><input type="date" aria-label="Sampai tanggal" value="${esc(iso(endDay()))}" max="${esc(iso(today))}" onchange="setDateRange(null, this.value)"></div>`
     : "";
-  $("#app").innerHTML = `<div class="top between"><div><h1>${esc(pageTitle)}</h1><div class="sub">${text}</div></div><div class="tools">${dateControls}${topAction}</div></div>${!dbReady ? '<p class="note">Memuat data dari database...</p>' : ""}<div id="body"></div>`;
+  $("#app").innerHTML = `<div class="top"><div class="top-head between"><div><h1>${esc(pageTitle)}</h1><div class="sub">${text}</div></div>${topAction ? `<div class="tools">${topAction}</div>` : ""}</div>${dateControls ? `<div class="top-filters"><div class="tools">${dateControls}</div></div>` : ""}</div>${!dbReady ? '<p class="note">Memuat data dari database...</p>' : ""}<div id="body"></div>`;
   [dash, prospects, agenda, inventory, sales, marketing, reports, usersPage, salesTeamPage, approvalsPage, settingsPage][pg]();
 }
 function keepFocus(fn) {

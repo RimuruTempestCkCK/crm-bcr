@@ -182,6 +182,7 @@ function dashManager() {
     return { ...e, dbCount: sl.length, fu, vis, bks, wn };
   }).sort((a, b) => b.wn - a.wn || b.bks - a.bks || b.fu - a.fu);
 
+  const pagedRank = paginate(ranking, 10, dashPage, "goDashPage");
   $("#body").innerHTML = `<div class="stack">
     <div class="stat-strip cols-6">
       <div class="stat-item"><span class="stat-label">Database Tim</span><strong class="stat-val">${leads.length}</strong></div>
@@ -201,10 +202,15 @@ function dashManager() {
       <div class="sub">Diurutkan berdasarkan Won, Booking, dan Follow-up</div>
       ${table(
         ["#", "Sales", "Database", "Follow-up", "Visit", "Booking", "Won"],
-        ranking.map((r, i) => tr([`${i + 1}`, `<b>${esc(r.name)}</b>`, r.dbCount, r.fu, r.vis, r.bks, `<b>${r.wn}</b>`]))
+        pagedRank.slice.map((r, i) => tr([`${(Math.max(1, dashPage) - 1) * 10 + i + 1}`, `<b>${esc(r.name)}</b>`, r.dbCount, r.fu, r.vis, r.bks, `<b>${r.wn}</b>`]))
       )}
+      ${pagedRank.html}
     </section>
   </div>`;
+}
+function goDashPage(n) {
+  dashPage = n;
+  dashManager();
 }
 
 function dash() {

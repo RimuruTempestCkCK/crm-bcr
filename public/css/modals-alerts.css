@@ -411,25 +411,55 @@ label textarea {
   font-size: 1.32rem;
   color: var(--green);
 }
-.pill-group {
+.radio-group {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 8px 18px;
+  padding: 2px 0;
 }
-.pill-btn {
-  height: 34px;
-  padding: 0 12px;
-  border-radius: 7px;
-  border: 1px solid #cfdcd8;
-  background: #ffffff;
+.radio-group.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 8px;
+}
+.fieldgrid .radio-opt {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.86rem;
+  font-weight: 500;
   color: var(--dark);
-  font-size: 0.83rem;
+  cursor: pointer;
+  margin: 0;
+  padding: 0;
+}
+.fieldgrid .radio-group.grid .radio-opt {
+  padding: 8px 11px;
+  border: 1px solid #d5e1dd;
+  border-radius: 8px;
+  background: #ffffff;
+  transition: border-color 0.15s, background 0.15s;
+}
+.fieldgrid .radio-group.grid .radio-opt:hover {
+  border-color: #9ec0b6;
+  background: #f8fbfa;
+}
+.fieldgrid .radio-group.grid .radio-opt:has(input:checked) {
+  border-color: var(--green);
+  background: #eff7f4;
+  color: #0b4c3c;
   font-weight: 600;
 }
-.pill-btn.on {
-  background: var(--green);
-  border-color: var(--green);
-  color: #ffffff;
+.fieldgrid .radio-opt input[type="radio"] {
+  width: 15px;
+  height: 15px;
+  min-height: 15px;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--green);
+  cursor: pointer;
+  flex-shrink: 0;
 }
 .stepper {
   display: grid;

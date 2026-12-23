@@ -78,18 +78,19 @@ function marketing() {
   const filteredSpends = (db.adSpends || []).filter((s) =>
     !q.trim() || (s.spend_date || "").includes(q.trim()),
   );
+  const pagedChan = paginate(a, 10, mktChanPage, "goMktChanPage");
   const pagedS = paginate(filteredSpends, 7, pageNum, "goPage");
   $("#body").innerHTML =
     `<div class="stack"><div class="stat-strip cols-3"><div class="stat-item"><span class="stat-label">Biaya Iklan (${dates[period]})</span><strong class="stat-val">${money(tot)}</strong></div><div class="stat-item"><span class="stat-label">Prospek Iklan</span><strong class="stat-val">${f(n)}</strong></div><div class="stat-item accent"><span class="stat-label">Rata-rata CPL</span><strong class="stat-val">${n ? money(tot / n) : "—"}</strong></div></div><section class="card"><h2>Performa tiap kanal</h2><div class="sub">Prospek dihitung saat masuk; visit, booking, dan penjualan pada tanggal kejadiannya.</div>${table(
       columns,
-      a.map((r) =>
+      pagedChan.slice.map((r) =>
         tr(
           r.map((v, i) =>
             v == null ? "—" : [2, 4].includes(i) ? money(v) : v,
           ),
         ),
       ),
-    )}</section><section class="card"><div class="card-toolbar"><div class="tools"><h2 style="margin-right:8px">Riwayat biaya iklan harian</h2><input type="search" placeholder="Filter tanggal (YYYY-MM-DD)" value="${esc(q)}" oninput="q=this.value;pageNum=1;keepFocus(marketing)"></div><button class="btn primary" onclick="cost()">${icon("plus", 16)}Tambah</button></div>${table(
+    )}${pagedChan.html}</section><section class="card"><div class="card-toolbar"><div class="tools"><h2 style="margin-right:8px">Riwayat biaya iklan harian</h2><input type="search" placeholder="Filter tanggal (YYYY-MM-DD)" value="${esc(q)}" oninput="q=this.value;pageNum=1;keepFocus(marketing)"></div><button class="btn primary" onclick="cost()">${icon("plus", 16)}Tambah</button></div>${table(
       ["Tanggal", "Meta Ads", "TikTok Ads", "Total", "Aksi"],
       pagedS.slice.map((s) =>
         tr([
@@ -101,6 +102,10 @@ function marketing() {
         ]),
       ),
     )}${pagedS.html}</section></div>`;
+}
+function goMktChanPage(n) {
+  mktChanPage = n;
+  marketing();
 }
 function contentForm(id = null) {
   const item = id ? db.content.find((x) => x.id === id) : null;

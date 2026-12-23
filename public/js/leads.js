@@ -58,7 +58,7 @@ function rows() {
 
 let phoneCheckTimer = null;
 function add() {
-  const srcPills = channels.map((c, i) => `<button type="button" class="pill-btn${i === 0 ? " on" : ""}" data-src-pill="${i}" onclick="selectSrcPill(${i})">${esc(c)}</button>`).join("");
+  const srcRadios = channels.map((c, i) => `<label class="radio-opt"><input type="radio" name="src" value="${i}" ${i === 0 ? "checked" : ""}><span>${esc(c)}</span></label>`).join("");
   const autoBox = `<div class="wide info-grid"><div class="info-item"><small>Sales Penanggung Jawab</small><b>${isSales ? esc(cfg.user?.name || "Sales") : "Dipilih di bawah"}</b></div><div class="info-item"><small>Tanggal Input</small><b>${fmt(today, true)}</b></div></div>`;
 
   form(
@@ -67,7 +67,7 @@ function add() {
       field("Nama customer", "name", "", "text", 'required maxlength="80"') +
       `<label>Nomor WhatsApp<input name="phone" type="tel" required placeholder="0812 3456 7890" maxlength="20" oninput="liveCheckPhone(this.value)"></label>` +
       `<div id="phoneCheckBox" class="wide" hidden></div>` +
-      `<div class="wide"><label style="margin-bottom:6px">Sumber Data</label><input type="hidden" name="src" value="0"><div class="pill-group">${srcPills}</div></div>` +
+      `<div class="wide"><label style="margin-bottom:6px">Sumber Data</label><div class="radio-group grid">${srcRadios}</div></div>` +
       (isSales ? autoBox : `<div class="sec-title">Penugasan &amp; Catatan</div>` + sel("Sales PIC", "pic", picOpts(null)) + field("Anggaran (Rp)", "budget", "", "number", 'min="0" placeholder="Opsional"')) +
       area("Catatan awal (opsional)", "note"),
     async (v) => {
@@ -88,12 +88,6 @@ function add() {
     "md",
   );
 }
-
-window.selectSrcPill = (idx) => {
-  const inp = $("#edit [name=src]");
-  if (inp) inp.value = String(idx);
-  document.querySelectorAll("[data-src-pill]").forEach((b) => b.classList.toggle("on", Number(b.dataset.srcPill) === idx));
-};
 
 window.liveCheckPhone = (val) => {
   clearTimeout(phoneCheckTimer);
@@ -187,14 +181,14 @@ function followupModal(leadId) {
   const x = find(leadId);
   if (!x) return;
   const curTemp = x.lead_temp || "Cold";
-  const tempPills = ["Cold", "Warm", "Hot"]
-    .map((t) => `<button type="button" class="pill-btn${curTemp === t ? " on" : ""}" data-temp-pill="${t}" onclick="selectTempPill('${t}')">${t}</button>`)
+  const tempRadios = ["Cold", "Warm", "Hot"]
+    .map((t) => `<label class="radio-opt"><input type="radio" name="lead_temp" value="${t}" ${curTemp === t ? "checked" : ""} onchange="selectTempPill(this.value)"><span>${t}</span></label>`)
     .join("");
   const hasAppt = leadHasAppointment(leadId);
 
   form(
     `Follow-up · ${x.name}`,
-    `<div class="wide"><label style="margin-bottom:6px">Status Customer</label><input type="hidden" name="lead_temp" value="${esc(curTemp)}"><div class="pill-group">${tempPills}</div></div>` +
+    `<div class="wide"><label style="margin-bottom:6px">Status Customer</label><div class="radio-group grid">${tempRadios}</div></div>` +
       area("Catatan follow-up", "note", "required") +
       `<label class="wide">Lampiran Screenshot WA / Foto (opsional)<input type="file" name="attachment" accept="image/*"></label>` +
       `<div id="hotApptHint" class="wide" ${curTemp === "Hot" && !hasAppt ? "" : "hidden"}>${curTemp === "Hot" && !hasAppt ? '<div class="note">Customer Hot belum punya jadwal. Anda akan diarahkan membuat jadwal setelah simpan.</div>' : ""}</div>` +
@@ -211,9 +205,6 @@ function followupModal(leadId) {
     "md",
   );
   window.selectTempPill = (t) => {
-    const inp = $("#edit [name=lead_temp]");
-    if (inp) inp.value = t;
-    document.querySelectorAll("[data-temp-pill]").forEach((b) => b.classList.toggle("on", b.dataset.tempPill === t));
     const hint = $("#hotApptHint");
     if (hint) {
       const show = t === "Hot" && !hasAppt;

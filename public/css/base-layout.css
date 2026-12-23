@@ -378,9 +378,19 @@ main {
   white-space: nowrap;
 }
 .top {
+  display: grid;
+  gap: 12px;
   margin-bottom: 18px;
+}
+.top-head {
   flex-wrap: wrap;
   gap: 12px;
+}
+.top-filters {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
 }
 .top .sub {
   display: flex;

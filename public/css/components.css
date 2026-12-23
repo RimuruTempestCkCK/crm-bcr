@@ -334,6 +334,23 @@ button.link {
   border-color: #f4cfc9;
   color: #a63a2c;
 }
+/* Plain text inside tables (no badge/pill styling) */
+table td .tag,
+table td .tag.gold,
+table td .tag.blue,
+table td .tag.mint,
+table td .tag.red {
+  display: inline;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  color: inherit;
+  font-size: inherit;
+  font-weight: 400;
+  white-space: normal;
+  line-height: inherit;
+}
 .count-pill {
   display: inline-grid;
   place-items: center;

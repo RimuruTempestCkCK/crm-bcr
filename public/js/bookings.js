@@ -78,8 +78,8 @@ function createBookingModal(leadId = null, unitCode = "") {
   const prevBooks = (db.bookings || []).filter((b) => Number(b.lead_id) === Number(selLead.id));
   const canCustomDeal = isAdmin || isSuperadmin;
 
-  const termPills = terms
-    .map((t, i) => `<button type="button" class="pill-btn${i === 0 ? " on" : ""}" data-term-pill="${esc(t)}" onclick="pickPayTerm('${esc(t)}')">${esc(t)}</button>`)
+  const termRadios = terms
+    .map((t, i) => `<label class="radio-opt"><input type="radio" name="payment_term" value="${esc(t)}" ${i === 0 ? "checked" : ""} onchange="pickPayTerm(this.value)"><span>${esc(t)}</span></label>`)
     .join("");
 
   form(
@@ -89,7 +89,7 @@ function createBookingModal(leadId = null, unitCode = "") {
       sel("Unit Available", "unit_code", availUnits.map((u) => `<option value="${esc(u.code)}" ${u.code === selUnit.code ? "selected" : ""}>${esc(u.cluster_name || "Asoka")} · ${esc(u.code)} (${esc(u.unit_type)})</option>`).join(""), 'onchange="prefillBookPrice(this.value)"') +
       `<div id="multiUnitHint" class="wide" ${prevBooks.length ? "" : "hidden"}>${prevBooks.length ? `<div class="note">Booking ke-${prevBooks.length + 1} untuk customer ini · KTP, NPWP &amp; Email terisi otomatis.</div>` : ""}</div>` +
       `<div class="sec-title">Skema &amp; Nilai Transaksi</div>` +
-      `<div class="wide"><label style="margin-bottom:6px">Payment Term</label><input type="hidden" name="payment_term" value="${esc(terms[0])}"><div class="pill-group">${termPills}</div></div>` +
+      `<div class="wide"><label style="margin-bottom:6px">Payment Term</label><div class="radio-group grid">${termRadios}</div></div>` +
       field("Nama Deal", "deal_name", terms[0], "text", canCustomDeal ? 'maxlength="120"' : "readonly", "wide") +
       field(`Harga Unit (${db.settings?.price_includes_ppn ? "incl. PPN " + db.settings.ppn_rate_percent + "%" : "excl. PPN"})`, "price", selUnit.base_price || "", "number", 'required min="1"') +
       field("Booking Fee (Rp)", "booking_fee", db.settings?.default_booking_fee_rp || 5000000, "number", 'min="0"') +
@@ -112,11 +112,8 @@ function createBookingModal(leadId = null, unitCode = "") {
   );
 
   window.pickPayTerm = (t) => {
-    const inp = $("#edit [name=payment_term]");
     const dn = $("#edit [name=deal_name]");
-    if (inp) inp.value = t;
     if (dn) dn.value = t;
-    document.querySelectorAll("[data-term-pill]").forEach((b) => b.classList.toggle("on", b.dataset.termPill === t));
   };
   window.prefillBookPrice = (code) => {
     const u = (db.unitList || []).find((x) => x.code === code);
@@ -284,35 +281,37 @@ function approvalsPage() {
   const paged = paginate(list, 10, pageNum, "goPage");
   const slaH = Number(db.settings?.approval_sla_hours || 18);
 
-  $("#body").innerHTML = `<div class="stack">
-    <div class="tabs">
-      <button type="button" class="${apprTab === "mine" ? "active" : ""}" onclick="apprTab='mine';pageNum=1;approvalsPage()">Menunggu Saya (${mine.length})</button>
-      <button type="button" class="${apprTab === "all" ? "active" : ""}" onclick="apprTab='all';pageNum=1;approvalsPage()">Semua Pending (${pendingAll.length})</button>
-      <button type="button" class="${apprTab === "done" ? "active" : ""}" onclick="apprTab='done';pageNum=1;approvalsPage()">Riwayat (${history.length})</button>
+  $("#body").innerHTML = `<section class="card">
+    <div class="card-toolbar">
+      <div class="tools">
+        <select aria-label="Filter antrean approval" onchange="apprTab=this.value;pageNum=1;approvalsPage()">
+          <option value="mine" ${apprTab === "mine" ? "selected" : ""}>Menunggu Saya (${mine.length})</option>
+          <option value="all" ${apprTab === "all" ? "selected" : ""}>Semua Pending (${pendingAll.length})</option>
+          <option value="done" ${apprTab === "done" ? "selected" : ""}>Riwayat (${history.length})</option>
+        </select>
+      </div>
     </div>
-    <section class="card">
-      ${table(
-        ["Kode & Unit", "Customer", "Skema Deal", "Harga Unit", "Sales", "Durasi", "Status", "Aksi"],
-        paged.slice.map((b) => {
-          const ld = find(b.lead_id);
-          const wh = hoursWaiting(b.stage_updated_at || b.submitted_at);
-          const canAct = b.approval_status === "Pending" && (isSuperadmin || (isApprover && Number(approverStage) === Number(b.approval_stage)));
-          const waitText = b.approval_status === "Pending"
-            ? (wh >= slaH ? `<b class="danger">${wh} jam</b>` : `${wh} jam`)
-            : "—";
-          return tr([
-            `<b>${esc(b.unit_code)}</b><small>${esc(b.booking_code)}</small>`,
-            esc(ld?.name || "Customer #" + b.lead_id),
-            esc(b.deal_name),
-            money(b.price),
-            esc(picName(b.pic_index)),
-            waitText,
-            bookingStatusBadge(b),
-            `<div class="row-actions"><button class="btn mini" onclick="bookingDetailModal(${b.id})">Detail</button>${canAct ? `<button class="btn mini primary" onclick="decideBookingModal(${b.id})">Putuskan</button>` : ""}</div>`,
-          ]);
-        }),
-      )}
-      ${paged.html}
-    </section>
-  </div>`;
+    ${table(
+      ["Kode & Unit", "Customer", "Skema Deal", "Harga Unit", "Sales", "Durasi", "Status", "Aksi"],
+      paged.slice.map((b) => {
+        const ld = find(b.lead_id);
+        const wh = hoursWaiting(b.stage_updated_at || b.submitted_at);
+        const canAct = b.approval_status === "Pending" && (isSuperadmin || (isApprover && Number(approverStage) === Number(b.approval_stage)));
+        const waitText = b.approval_status === "Pending"
+          ? (wh >= slaH ? `<b class="danger">${wh} jam</b>` : `${wh} jam`)
+          : "—";
+        return tr([
+          `<b>${esc(b.unit_code)}</b><small>${esc(b.booking_code)}</small>`,
+          esc(ld?.name || "Customer #" + b.lead_id),
+          esc(b.deal_name),
+          money(b.price),
+          esc(picName(b.pic_index)),
+          waitText,
+          bookingStatusBadge(b),
+          `<div class="row-actions"><button class="btn mini" onclick="bookingDetailModal(${b.id})">Detail</button>${canAct ? `<button class="btn mini primary" onclick="decideBookingModal(${b.id})">Putuskan</button>` : ""}</div>`,
+        ]);
+      }),
+    )}
+    ${paged.html}
+  </section>`;
 }

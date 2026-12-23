@@ -158,13 +158,20 @@ function reports() {
   const activeRemain = data()
     .filter(hasDeal)
     .reduce((u, x) => u + Math.max(0, x.price - x.paid), 0);
+  const pagedRep = isPrinting
+    ? { slice: a, html: "" }
+    : paginate(a, 10, repPage, "goRepPage");
   $("#body").innerHTML =
     `<div class="stack"><div class="print-only">${esc(filterSummary)}</div><div class="stat-strip cols-3"><div class="stat-item"><span class="stat-label">Nilai Penjualan Periode Ini</span><strong class="stat-val">${money(sum(b, "price"))}</strong><div class="stat-sub">${b.length} terjual · ${c.length} booking bruto</div></div><div class="stat-item accent"><span class="stat-label">Total Komisi Won (${wonBookings.length} deal)</span><strong class="stat-val">${money(totalComm)}</strong><div class="stat-sub">Closing ${money(cfg.closing_fee_rp)} + Bonus ${cfg.won_bonus_percent}%</div></div><div class="stat-item"><span class="stat-label">Sisa Pembayaran Aktif</span><strong class="stat-val">${money(activeRemain)}</strong><div class="stat-sub">${due.length} melewati tanggal tagih</div></div></div><div class="card"><h2>Rekap tim sales</h2>${table(
       rh,
-      [...a, ["Total", ...rh.slice(1).map((_, i) => sum(a, i + 1))]].map((r) =>
+      [...pagedRep.slice, ["Total", ...rh.slice(1).map((_, i) => sum(a, i + 1))]].map((r) =>
         tr(r.map((v, i) => (i === 5 ? money(v) : v))),
       ),
-    )}<div class="fine">Angka dihitung dari data periode ${fmt(base())} – ${fmt(endDay(), true)}.</div></div>${targets(true)}</div>`;
+    )}${pagedRep.html}<div class="fine">Angka dihitung dari data periode ${fmt(base())} – ${fmt(endDay(), true)}.</div></div></div>`;
+}
+function goRepPage(n) {
+  repPage = n;
+  reports();
 }
 function download() {
   const fromStr = iso(base());

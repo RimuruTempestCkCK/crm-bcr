@@ -93,14 +93,14 @@ function confirmVisitModal(apptId) {
   const a = (db.appointments || []).find((x) => Number(x.id) === Number(apptId));
   if (!a) return;
   const ld = find(a.lead_id);
-  const pills = ["Visited", "Not visited"]
-    .map((s) => `<button type="button" class="pill-btn${s === "Visited" ? " on" : ""}" data-vis-pill="${s}" onclick="selectVisPill('${s}')">${s === "Visited" ? "Hadir (Visited)" : "Tidak Hadir"}</button>`)
+  const radios = ["Visited", "Not visited"]
+    .map((s) => `<label class="radio-opt"><input type="radio" name="visit_status" value="${s}" ${s === "Visited" ? "checked" : ""}><span>${s === "Visited" ? "Hadir (Visited)" : "Tidak Hadir"}</span></label>`)
     .join("");
 
   form(
     `Konfirmasi Visit · ${ld?.name || "Customer"}`,
     `<div class="wide info-grid"><div class="info-item"><small>Jadwal</small><b>${fmt(num(a.scheduled_date), true)} · ${esc(a.scheduled_time)} WIB</b></div><div class="info-item"><small>Lokasi</small><b>${esc(a.location)}</b></div></div>` +
-      `<div class="wide"><label style="margin-bottom:6px">Status Kehadiran</label><input type="hidden" name="visit_status" value="Visited"><div class="pill-group">${pills}</div></div>` +
+      `<div class="wide"><label style="margin-bottom:6px">Status Kehadiran</label><div class="radio-group grid">${radios}</div></div>` +
       field("Tanggal Aktual", "actual_date", iso(today), "date", "required") +
       field("Jam Aktual WIB", "actual_time", new Date().toTimeString().slice(0, 5), "time", "required") +
       area("Catatan Visit", "visit_notes") +
@@ -117,9 +117,4 @@ function confirmVisitModal(apptId) {
     "Simpan",
     "md",
   );
-  window.selectVisPill = (s) => {
-    const inp = $("#edit [name=visit_status]");
-    if (inp) inp.value = s;
-    document.querySelectorAll("[data-vis-pill]").forEach((b) => b.classList.toggle("on", b.dataset.visPill === s));
-  };
 }
