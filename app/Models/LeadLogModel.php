@@ -17,6 +17,12 @@ class LeadLogModel extends Model
     protected $allowedFields = [
         'lead_id',
         'log_date',
+        'log_type',
+        'temp_before',
+        'temp_after',
+        'actor_user_id',
+        'actor_name',
+        'attachment_url',
         'note',
     ];
 }

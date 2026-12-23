@@ -20,6 +20,9 @@ class UserModel extends Model
         'role',
         'password_hash',
         'is_active',
+        'manager_id',
+        'approver_stage',
+        'team_label',
     ];
 
     protected $beforeInsert = ['hashPassword'];

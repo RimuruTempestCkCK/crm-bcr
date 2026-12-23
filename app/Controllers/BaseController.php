@@ -25,4 +25,15 @@ abstract class BaseController extends Controller
     {
         parent::initController($request, $response, $logger);
     }
+
+    protected function requirePageRoles(array $allowedRoles): ?ResponseInterface
+    {
+        $role = strtolower(trim((string) session()->get('user_role')));
+        $norm = array_map('strtolower', $allowedRoles);
+        if (! in_array($role, $norm, true)) {
+            return redirect()->to('/dashboard')->with('error', 'Anda tidak memiliki akses ke halaman tersebut.');
+        }
+
+        return null;
+    }
 }

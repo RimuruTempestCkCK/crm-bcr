@@ -37,5 +37,13 @@ class LeadModel extends Model
         'next_action',
         'next_time',
         'budget',
+        'sales_user_id',
+        'is_locked',
+        'locked_at',
+        'last_activity_at',
+        'lead_temp',
+        'ktp_no',
+        'npwp_no',
+        'email',
     ];
 }

@@ -30,6 +30,18 @@
     </div>
     <dialog id="modal"></dialog>
     <div id="toast" role="status"></div>
+    <?php
+      $uiRole = match (strtolower(trim((string) (session('user_role') ?? '')))) {
+          'superadmin' => 'Superadmin',
+          'admin'      => 'Admin',
+          'manager'    => 'Manager',
+          'approver'   => 'Approver',
+          'sales'      => 'Sales',
+          default      => '',
+      };
+      $uiStage = session('user_approver_stage') !== null ? (int) session('user_approver_stage') : null;
+      $canEditSettings = $uiRole === 'Superadmin' || ($uiRole === 'Approver' && $uiStage === 3);
+    ?>
     <script>
       window.BCR_CONFIG = {
         baseUrl: <?= json_encode(rtrim(base_url(), '/')) ?>,
@@ -39,14 +51,21 @@
         flashError: <?= json_encode(session()->getFlashdata('error')) ?>,
         user: {
           id: <?= json_encode((int) (session('user_id') ?? 0)) ?>,
-          name: <?= json_encode(session('user_name') ?? 'Abdul Wahid') ?>,
-          role: <?= json_encode(session('user_role') ?? 'Admin') ?>,
-          isSuperadmin: <?= json_encode((session('user_role') ?? 'Admin') === 'Superadmin') ?>,
-          isSales: <?= json_encode((session('user_role') ?? 'Admin') === 'Sales') ?>
+          name: <?= json_encode(session('user_name') ?? '') ?>,
+          role: <?= json_encode($uiRole) ?>,
+          approverStage: <?= json_encode($uiStage) ?>,
+          managerId: <?= json_encode(session('user_manager_id') !== null ? (int) session('user_manager_id') : null) ?>,
+          teamLabel: <?= json_encode(session('user_team_label') ?? '') ?>,
+          isSuperadmin: <?= json_encode($uiRole === 'Superadmin') ?>,
+          isAdmin: <?= json_encode($uiRole === 'Admin') ?>,
+          isManager: <?= json_encode($uiRole === 'Manager') ?>,
+          isApprover: <?= json_encode($uiRole === 'Approver') ?>,
+          isSales: <?= json_encode($uiRole === 'Sales') ?>,
+          canEditSettings: <?= json_encode($canEditSettings) ?>
         }
       };
     </script>
-    <?php foreach (['js/core.js', 'js/ui.js', 'js/dashboard.js', 'js/leads.js', 'js/units.js', 'js/marketing.js', 'js/reports.js', 'js/team-users.js', 'app.js'] as $jsFile): ?>
+    <?php foreach (['js/core.js', 'js/ui.js', 'js/dashboard.js', 'js/leads.js', 'js/appointments.js', 'js/units.js', 'js/bookings.js', 'js/marketing.js', 'js/reports.js', 'js/team-users.js', 'js/settings.js', 'app.js'] as $jsFile): ?>
       <script src="<?= base_url($jsFile) ?>?v=<?= @filemtime(FCPATH . $jsFile) ?: 1 ?>"></script>
     <?php endforeach; ?>
   </body>

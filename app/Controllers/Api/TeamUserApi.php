@@ -58,10 +58,19 @@ class TeamUserApi extends BaseApiController
             return $denied;
         }
 
-        $users = (new UserModel())
-            ->select('id, name, email, role, is_active, created_at')
-            ->orderBy('id', 'ASC')
-            ->findAll();
+        $users = array_map(
+            static function (array $u): array {
+                $u['role']           = self::normalizeRole($u['role'] ?? null) ?: ($u['role'] ?? '');
+                $u['manager_id']     = $u['manager_id'] !== null ? (int) $u['manager_id'] : null;
+                $u['approver_stage'] = $u['approver_stage'] !== null ? (int) $u['approver_stage'] : null;
+
+                return $u;
+            },
+            (new UserModel())
+                ->select('id, name, email, role, is_active, manager_id, approver_stage, team_label, created_at')
+                ->orderBy('id', 'ASC')
+                ->findAll()
+        );
 
         return $this->jsonOk([
             'users' => $users,
@@ -88,9 +97,15 @@ class TeamUserApi extends BaseApiController
         if (strlen($password) < 4) {
             return $this->jsonError('Kata sandi minimal 4 karakter.');
         }
-        if (! in_array($role, ['Superadmin', 'Admin', 'Sales'], true)) {
-            return $this->jsonError('Peran user hanya boleh Superadmin, Admin, atau Sales.');
+        if (! in_array($role, ['Superadmin', 'Admin', 'Manager', 'Approver', 'Sales'], true)) {
+            return $this->jsonError('Peran user hanya boleh Superadmin, Admin, Manager, Approver, atau Sales.');
         }
+
+        $managerId     = $role === 'Sales' && ! empty($in['manager_id']) ? (int) $in['manager_id'] : null;
+        $approverStage = $role === 'Approver' ? max(1, min(3, (int) ($in['approver_stage'] ?? 1))) : null;
+        $teamLabel     = $role === 'Manager'
+            ? (trim((string) ($in['team_label'] ?? '')) ?: ('Tim ' . $name))
+            : ($role === 'Approver' ? (self::APPROVER_LABELS[$approverStage] ?? 'GM') : null);
 
         $model = new UserModel();
         if ($model->where('email', $email)->first()) {
@@ -98,18 +113,21 @@ class TeamUserApi extends BaseApiController
         }
 
         $id = $model->insert([
-            'name'      => $name,
-            'email'     => $email,
-            'role'      => $role,
-            'password'  => $password,
-            'is_active' => $active,
+            'name'           => $name,
+            'email'          => $email,
+            'role'           => $role,
+            'password'       => $password,
+            'is_active'      => $active,
+            'manager_id'     => $managerId,
+            'approver_stage' => $approverStage,
+            'team_label'     => $teamLabel,
         ], true);
 
         if ($role === 'Sales') {
             $this->syncSalesTargetForUser($name);
         }
 
-        $user = $model->select('id, name, email, role, is_active, created_at')->find($id);
+        $user = $model->select('id, name, email, role, is_active, manager_id, approver_stage, team_label, created_at')->find($id);
 
         return $this->jsonOk([
             'user'      => $user,
@@ -149,19 +167,28 @@ class TeamUserApi extends BaseApiController
         if ($name === '' || ! filter_var($email, FILTER_VALIDATE_EMAIL)) {
             return $this->jsonError('Nama dan email yang valid wajib diisi.');
         }
-        if (! in_array($role, ['Superadmin', 'Admin', 'Sales'], true)) {
-            return $this->jsonError('Peran user hanya boleh Superadmin, Admin, atau Sales.');
+        if (! in_array($role, ['Superadmin', 'Admin', 'Manager', 'Approver', 'Sales'], true)) {
+            return $this->jsonError('Peran user hanya boleh Superadmin, Admin, Manager, Approver, atau Sales.');
         }
         $dup = $model->where('email', $email)->where('id !=', $id)->first();
         if ($dup) {
             return $this->jsonError('Email sudah digunakan user lain.');
         }
 
+        $managerId     = $role === 'Sales' && ! empty($in['manager_id']) ? (int) $in['manager_id'] : null;
+        $approverStage = $role === 'Approver' ? max(1, min(3, (int) ($in['approver_stage'] ?? ($user['approver_stage'] ?? 1)))) : null;
+        $teamLabel     = $role === 'Manager'
+            ? (trim((string) ($in['team_label'] ?? ($user['team_label'] ?? ''))) ?: ('Tim ' . $name))
+            : ($role === 'Approver' ? (self::APPROVER_LABELS[$approverStage] ?? 'GM') : null);
+
         $update = [
-            'name'      => $name,
-            'email'     => $email,
-            'role'      => $role,
-            'is_active' => $active,
+            'name'           => $name,
+            'email'          => $email,
+            'role'           => $role,
+            'is_active'      => $active,
+            'manager_id'     => $managerId,
+            'approver_stage' => $approverStage,
+            'team_label'     => $teamLabel,
         ];
 
         $password = (string) ($in['password'] ?? '');
@@ -179,7 +206,7 @@ class TeamUserApi extends BaseApiController
         if ((int) session()->get('user_id') === $id) {
             session()->set('user_name', $name);
         }
-        $fresh = $model->select('id, name, email, role, is_active, created_at')->find($id);
+        $fresh = $model->select('id, name, email, role, is_active, manager_id, approver_stage, team_label, created_at')->find($id);
 
         return $this->jsonOk([
             'user'      => $fresh,

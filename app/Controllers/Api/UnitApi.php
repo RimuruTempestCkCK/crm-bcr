@@ -2,6 +2,7 @@
 
 namespace App\Controllers\Api;
 
+use App\Models\BookingModel;
 use App\Models\LeadModel;
 use App\Models\UnitModel;
 use CodeIgniter\HTTP\ResponseInterface;
@@ -32,13 +33,18 @@ class UnitApi extends BaseApiController
             return $this->jsonError('Kode unit ' . $code . ' sudah terdaftar.');
         }
 
-        $id = $unitModel->insert([
-            'code'       => $code,
-            'block'      => strtoupper(trim((string) ($in['block'] ?? substr($code, 0, 1)))),
-            'unit_type'  => trim((string) ($in['unit_type'] ?? '72/66')),
-            'base_price' => max(0, (int) ($in['base_price'] ?? 900000000)),
-            'status'     => trim((string) ($in['status'] ?? 'Tersedia')),
-            'notes'      => trim((string) ($in['notes'] ?? '')),
+        $defPrice = (int) ($this->getSettingsMap()['default_unit_base_price_rp'] ?? 1215000000);
+        $id       = $unitModel->insert([
+            'code'          => $code,
+            'project_name'  => trim((string) ($in['project_name'] ?? 'Bumi Citra Regency')) ?: 'Bumi Citra Regency',
+            'cluster_name'  => trim((string) ($in['cluster_name'] ?? 'Asoka')) ?: 'Asoka',
+            'block'         => strtoupper(trim((string) ($in['block'] ?? substr($code, 0, 1)))),
+            'unit_type'     => trim((string) ($in['unit_type'] ?? '45/90')),
+            'land_area'     => max(1, (int) ($in['land_area'] ?? 90)),
+            'building_area' => max(1, (int) ($in['building_area'] ?? 45)),
+            'base_price'    => max(0, (int) ($in['base_price'] ?? $defPrice)),
+            'status'        => trim((string) ($in['status'] ?? 'Tersedia')),
+            'notes'         => trim((string) ($in['notes'] ?? '')),
         ], true);
 
         return $this->jsonOk(['unit' => $unitModel->find($id)], 201);
@@ -58,11 +64,15 @@ class UnitApi extends BaseApiController
 
         $in   = $this->input();
         $data = array_filter([
-            'block'      => isset($in['block']) && trim((string) $in['block']) !== '' ? strtoupper(trim((string) $in['block'])) : null,
-            'unit_type'  => isset($in['unit_type']) ? trim((string) $in['unit_type']) : null,
-            'base_price' => isset($in['base_price']) ? max(0, (int) $in['base_price']) : null,
-            'status'     => isset($in['status']) ? trim((string) $in['status']) : null,
-            'notes'      => isset($in['notes']) ? trim((string) $in['notes']) : null,
+            'project_name'  => isset($in['project_name']) && trim((string) $in['project_name']) !== '' ? trim((string) $in['project_name']) : null,
+            'cluster_name'  => isset($in['cluster_name']) && trim((string) $in['cluster_name']) !== '' ? trim((string) $in['cluster_name']) : null,
+            'block'         => isset($in['block']) && trim((string) $in['block']) !== '' ? strtoupper(trim((string) $in['block'])) : null,
+            'unit_type'     => isset($in['unit_type']) ? trim((string) $in['unit_type']) : null,
+            'land_area'     => isset($in['land_area']) ? max(1, (int) $in['land_area']) : null,
+            'building_area' => isset($in['building_area']) ? max(1, (int) $in['building_area']) : null,
+            'base_price'    => isset($in['base_price']) ? max(0, (int) $in['base_price']) : null,
+            'status'        => isset($in['status']) ? trim((string) $in['status']) : null,
+            'notes'         => isset($in['notes']) ? trim((string) $in['notes']) : null,
         ], static fn ($v): bool => $v !== null);
 
         $occupied = (new LeadModel())
@@ -101,8 +111,12 @@ class UnitApi extends BaseApiController
             ->where('unit_code', $unit['code'])
             ->whereIn('stage', [6, 7, 8])
             ->first();
-        if ($occupied) {
-            return $this->jsonError('Unit sedang terikat transaksi aktif.');
+        $activeBook = (new BookingModel())
+            ->where('unit_code', $unit['code'])
+            ->whereIn('approval_status', ['Pending', 'Won'])
+            ->first();
+        if ($occupied || $activeBook) {
+            return $this->jsonError('Unit sedang terikat pengajuan/transaksi aktif.');
         }
 
         $unitModel->delete($id);

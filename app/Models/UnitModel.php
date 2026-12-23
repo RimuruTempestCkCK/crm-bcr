@@ -16,8 +16,12 @@ class UnitModel extends Model
 
     protected $allowedFields = [
         'code',
+        'project_name',
+        'cluster_name',
         'block',
         'unit_type',
+        'land_area',
+        'building_area',
         'base_price',
         'status',
         'notes',

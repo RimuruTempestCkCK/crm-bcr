@@ -8,9 +8,20 @@ use CodeIgniter\HTTP\ResponseInterface;
 
 class MarketingApi extends BaseApiController
 {
+    private function guardMarketing(): ?ResponseInterface
+    {
+        if (in_array($this->currentRole(), ['Superadmin', 'Admin'], true)) {
+            return null;
+        }
+        if ($this->isApprover() && $this->approverStage() >= 2) {
+            return null;
+        }
+
+        return $this->jsonError('Akses ditolak. Fitur Marketing hanya untuk Admin, Superadmin, CMO, atau Management.', 403);
+    }
     public function listAdSpends(): ResponseInterface
     {
-        if ($denied = $this->forbidSales()) {
+        if ($denied = $this->guardMarketing()) {
             return $denied;
         }
 
@@ -21,7 +32,7 @@ class MarketingApi extends BaseApiController
 
     public function saveAdSpend(): ResponseInterface
     {
-        if ($denied = $this->forbidSales()) {
+        if ($denied = $this->guardMarketing()) {
             return $denied;
         }
 
@@ -59,7 +70,7 @@ class MarketingApi extends BaseApiController
 
     public function deleteAdSpend(int $id): ResponseInterface
     {
-        if ($denied = $this->forbidSales()) {
+        if ($denied = $this->guardMarketing()) {
             return $denied;
         }
 
@@ -78,7 +89,7 @@ class MarketingApi extends BaseApiController
 
     public function listContents(): ResponseInterface
     {
-        if ($denied = $this->forbidSales()) {
+        if ($denied = $this->guardMarketing()) {
             return $denied;
         }
 
@@ -89,7 +100,7 @@ class MarketingApi extends BaseApiController
 
     public function createContent(): ResponseInterface
     {
-        if ($denied = $this->forbidSales()) {
+        if ($denied = $this->guardMarketing()) {
             return $denied;
         }
 
@@ -119,7 +130,7 @@ class MarketingApi extends BaseApiController
 
     public function updateContent(int $id): ResponseInterface
     {
-        if ($denied = $this->forbidSales()) {
+        if ($denied = $this->guardMarketing()) {
             return $denied;
         }
 
@@ -154,7 +165,7 @@ class MarketingApi extends BaseApiController
 
     public function deleteContent(int $id): ResponseInterface
     {
-        if ($denied = $this->forbidSales()) {
+        if ($denied = $this->guardMarketing()) {
             return $denied;
         }
 

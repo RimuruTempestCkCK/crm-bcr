@@ -2,12 +2,25 @@
 
 namespace App\Controllers;
 
+use App\Libraries\SchemaEnsurer;
 use Config\Database;
 use Config\Services;
 use Throwable;
 
 class Auth extends BaseController
 {
+    private static function normalizeRole(?string $role): string
+    {
+        return match (strtolower(trim((string) $role))) {
+            'superadmin' => 'Superadmin',
+            'admin'      => 'Admin',
+            'manager'    => 'Manager',
+            'approver'   => 'Approver',
+            'sales'      => 'Sales',
+            default      => '',
+        };
+    }
+
     public function login()
     {
         if (session()->get('logged_in')) {
@@ -56,9 +69,10 @@ class Auth extends BaseController
         $password = (string) $this->request->getPost('password');
 
         try {
+            SchemaEnsurer::ensure();
             $db   = Database::connect();
             $user = $db->table('users')
-                ->select('id, name, email, role, password_hash, is_active')
+                ->select('id, name, email, role, password_hash, is_active, manager_id, approver_stage, team_label')
                 ->where('email', $email)
                 ->get()
                 ->getRowArray();
@@ -70,10 +84,12 @@ class Auth extends BaseController
                 ->with('error', 'Layanan autentikasi database belum tersedia.');
         }
 
+        $canonicalRole = self::normalizeRole($user['role'] ?? null);
+
         if (
             ! $user
             || (int) ($user['is_active'] ?? 0) !== 1
-            || ! in_array($user['role'] ?? '', ['Superadmin', 'Admin', 'Sales'], true)
+            || $canonicalRole === ''
             || ! password_verify($password, (string) ($user['password_hash'] ?? ''))
         ) {
             return redirect()->back()
@@ -83,14 +99,17 @@ class Auth extends BaseController
 
         session()->regenerate(true);
         session()->set([
-            'logged_in'  => true,
-            'user_id'    => $user['id'],
-            'user_email' => $user['email'],
-            'user_name'  => $user['name'],
-            'user_role'  => $user['role'],
+            'logged_in'           => true,
+            'user_id'             => (int) $user['id'],
+            'user_email'          => $user['email'],
+            'user_name'           => $user['name'],
+            'user_role'           => $canonicalRole,
+            'user_manager_id'     => $user['manager_id'] !== null ? (int) $user['manager_id'] : null,
+            'user_approver_stage' => $user['approver_stage'] !== null ? (int) $user['approver_stage'] : null,
+            'user_team_label'     => $user['team_label'] ?? null,
         ]);
 
-        return redirect()->to('/dashboard');
+        return redirect()->to($canonicalRole === 'Approver' ? '/approvals' : '/dashboard');
     }
 
     public function logout()

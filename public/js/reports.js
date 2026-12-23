@@ -82,14 +82,14 @@ function reports() {
     due = data().filter((x) => hasDeal(x) && x.due != null && x.due < today);
 
   const filterSummary = [
-    `Periode: ${fmt(base())} â€“ ${fmt(endDay(), true)}`,
+    `Periode: ${fmt(base())} – ${fmt(endDay(), true)}`,
     owner !== -1 ? `Sales: ${picName(owner)}` : "Sales: Semua",
     tab === 1 ? `Tahap: ${stage !== -1 ? stages[stage] : "Semua"}` : null,
     tab === 1 ? `Sumber: ${srcFilter !== -1 ? channels[srcFilter] : "Semua"}` : null,
     q.trim() ? `Pencarian: "${q.trim()}"` : null,
   ]
     .filter(Boolean)
-    .join(" Â· ");
+    .join(" · ");
 
   if (tab === 1) {
     const filteredDeals = getReportFilteredDeals();
@@ -97,7 +97,7 @@ function reports() {
       ? { slice: filteredDeals, html: "" }
       : paginate(filteredDeals, 10, pageNum, "goPage");
     $("#body").innerHTML =
-      `<section class="card"><div class="print-only">${esc(filterSummary)} Â· Total: ${filteredDeals.length} data</div><div class="card-toolbar"><div class="tools"><input type="search" placeholder="Cari nama, kontak, atau unit" value="${esc(q)}" oninput="q=this.value;pageNum=1;keepFocus(reports)"><select onchange="owner=+this.value;pageNum=1;reports()">${picOpts(owner, "Semua sales")}</select><select onchange="stage=+this.value;pageNum=1;reports()">${opts(["Semua tahap", ...stages], stage, -1)}</select><select onchange="srcFilter=+this.value;pageNum=1;reports()">${opts(["Semua sumber", ...channels], srcFilter, -1)}</select></div></div>${table(
+      `<section class="card"><div class="print-only">${esc(filterSummary)} · Total: ${filteredDeals.length} data</div><div class="card-toolbar"><div class="tools"><input type="search" placeholder="Cari nama, kontak, atau unit" value="${esc(q)}" oninput="q=this.value;pageNum=1;keepFocus(reports)"><select onchange="owner=+this.value;pageNum=1;reports()">${picOpts(owner, "Semua sales")}</select><select onchange="stage=+this.value;pageNum=1;reports()">${opts(["Semua tahap", ...stages], stage, -1)}</select><select onchange="srcFilter=+this.value;pageNum=1;reports()">${opts(["Semua sumber", ...channels], srcFilter, -1)}</select></div></div>${table(
         ["Prospek", "Sumber", "Sales", "Tahap", "Unit", "Harga Neto", "Diterima", "Masuk"],
         pagedR.slice.map((x) =>
           tr([
@@ -105,9 +105,9 @@ function reports() {
             channels[x.src],
             esc(picName(x.pic)),
             status(x),
-            esc(x.unit || "â€”"),
-            x.price ? money(x.price) : "â€”",
-            x.paid ? money(x.paid) : "â€”",
+            esc(x.unit || "—"),
+            x.price ? money(x.price) : "—",
+            x.paid ? money(x.paid) : "—",
             fmt(x.c, true),
           ]),
         ),
@@ -133,15 +133,15 @@ function reports() {
           ([t, arr], idx) =>
             `<div class="card kpi"><div class="row">${t}</div><strong>${arr.length}</strong><div class="foot">${catNotes[idx] || ""}</div></div>`,
         )
-        .join("")}</div><section class="card"><div class="print-only">Kategori: ${esc(catLabel)} Â· ${esc(filterSummary)} Â· Total: ${list.length} data</div><div class="card-toolbar"><div class="tools"><input type="search" placeholder="Cari nama, kontak, atau unit" value="${esc(q)}" oninput="q=this.value;pageNum=1;keepFocus(reports)"><select aria-label="Kategori tindak lanjut" onchange="followupCat=+this.value;pageNum=1;reports()"><option value="-1" ${followupCat === -1 ? "selected" : ""}>Semua kategori (${allCount})</option>${cats.map(([t, arr], idx) => `<option value="${idx}" ${followupCat === idx ? "selected" : ""}>${esc(t)} (${arr.length})</option>`).join("")}</select><select aria-label="Sales" onchange="owner=+this.value;pageNum=1;reports()">${picOpts(owner, "Semua sales")}</select></div></div>${table(
+        .join("")}</div><section class="card"><div class="print-only">Kategori: ${esc(catLabel)} · ${esc(filterSummary)} · Total: ${list.length} data</div><div class="card-toolbar"><div class="tools"><input type="search" placeholder="Cari nama, kontak, atau unit" value="${esc(q)}" oninput="q=this.value;pageNum=1;keepFocus(reports)"><select aria-label="Kategori tindak lanjut" onchange="followupCat=+this.value;pageNum=1;reports()"><option value="-1" ${followupCat === -1 ? "selected" : ""}>Semua kategori (${allCount})</option>${cats.map(([t, arr], idx) => `<option value="${idx}" ${followupCat === idx ? "selected" : ""}>${esc(t)} (${arr.length})</option>`).join("")}</select><select aria-label="Sales" onchange="owner=+this.value;pageNum=1;reports()">${picOpts(owner, "Semua sales")}</select></div></div>${table(
         ["Prospek", "Sales", "Tahap", "Unit", "Agenda / Keterangan", "Jadwal"],
         pagedF.slice.map((x) =>
           tr([
             `<b>${esc(x.name)}</b><small>${esc(x.phone)}</small>`,
             esc(picName(x.pic)),
             status(x),
-            esc(x.unit || "â€”"),
-            esc(x.action || x.loan || "â€”"),
+            esc(x.unit || "—"),
+            esc(x.action || x.loan || "—"),
             when(x),
           ]),
         ),
@@ -149,17 +149,23 @@ function reports() {
     return;
   }
 
+  const wonBookings = (db.bookings || []).filter((bk) => bk.status === "won");
+  const totalComm = wonBookings.reduce(
+    (u, bk) => u + (bk.commission_total_rp || calcCommission(bk.price_total_rp).total),
+    0,
+  );
+  const cfg = settings();
   $("#body").innerHTML =
-    `<div class="stack"><div class="print-only">${esc(filterSummary)}</div><div class="cols"><div class="card"><div class="sub">Nilai penjualan periode ini</div><div class="number">${money(sum(b, "price"))}</div><div class="sub">${b.length} unit terjual Â· ${c.length} booking bruto</div></div><div class="card"><div class="sub">Sisa pembayaran semua transaksi aktif</div><div class="number">${money(
+    `<div class="stack"><div class="print-only">${esc(filterSummary)}</div><div class="cols"><div class="card"><div class="sub">Nilai penjualan periode ini</div><div class="number">${money(sum(b, "price"))}</div><div class="sub">${b.length} unit terjual · ${c.length} booking bruto</div></div><div class="card"><div class="sub">Total komisi deal Won (${wonBookings.length} deal)</div><div class="number">${money(totalComm)}</div><div class="sub">Tarif aktif: Closing ${money(cfg.closing_fee_rp)} + Bonus ${cfg.won_bonus_percent}% (PPN ${cfg.ppn_rate_percent}%)</div></div></div><div class="card"><div class="sub">Sisa pembayaran semua transaksi aktif</div><div class="number">${money(
       data()
         .filter(hasDeal)
         .reduce((u, x) => u + x.price - x.paid, 0),
-    )}</div><div class="sub">${due.length} transaksi melewati tanggal tagih berikutnya</div></div></div><div class="card"><h2>Rekap tim sales</h2>${table(
+    )}</div><div class="sub">${due.length} transaksi melewati tanggal tagih berikutnya</div></div><div class="card"><h2>Rekap tim sales</h2>${table(
       rh,
       [...a, ["Total", ...rh.slice(1).map((_, i) => sum(a, i + 1))]].map((r) =>
         tr(r.map((v, i) => (i === 5 ? money(v) : v))),
       ),
-    )}<div class="fine">Angka dihitung dari data periode ${fmt(base())} â€“ ${fmt(endDay(), true)}.</div></div>${targets(true)}</div>`;
+    )}<div class="fine">Angka dihitung dari data periode ${fmt(base())} – ${fmt(endDay(), true)}.</div></div>${targets(true)}</div>`;
 }
 function download() {
   const fromStr = iso(base());

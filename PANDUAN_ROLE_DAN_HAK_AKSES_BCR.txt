@@ -1,0 +1,289 @@
+================================================================================
+         PANDUAN ROLE, HAK AKSES, DAN AKTIVITAS HARIAN PENGGUNA
+          BUMI CITRA REGENCY (BCR CRM) - ALUR SALES 5 ROLE
+================================================================================
+
+1. GAMBARAN UMUM & ALUR KERJA SISTEM (END-TO-END)
+--------------------------------------------------------------------------------
+Web BCR CRM dirancang agar setiap proses penjualan properti berjalan terukur,
+transparan, dan terhindar dari rebutan konsumen maupun salah hitung komisi.
+
+Alur lengkap dari prospek masuk hingga serah terima unit:
+  [1] Input Customer & Cek Duplikat No. WA (Lead Lock)
+       -> Nomor WA konsumen otomatis dikunci ke Sales pemiliknya.
+  [2] Follow-up Berkala (Cold / Warm / Hot + Upload Bukti Chat WA)
+       -> Catatan follow-up bersifat permanen (tidak bisa dihapus).
+  [3] Jadwal Appointment & Konfirmasi Visit (+ Upload Foto Kunjungan)
+       -> Terintegrasi tombol simpan langsung ke Google Calendar.
+  [4] Pengajuan Booking (Single / Multi-Unit + KTP/NPWP + Payment Term)
+       -> Unit otomatis berubah status menjadi Pending selama proses approval.
+  [5] Approval Berjenjang 3 Tahap:
+       Tahap 1: GM  -->  Tahap 2: CMO  -->  Tahap 3: Management (Direksi)
+  [6] Deal WON:
+       -> Komisi Sales (Closing Fee + Won Bonus eksklusif PPN) otomatis terkunci
+          mengikuti tarif aktif saat deal disetujui, dan unit menjadi Booked.
+  [7] Pembayaran / Proses KPR / Akad (Sold) -> Serah Terima Unit (BAST).
+
+
+2. DAFTAR AKUN CONTOH (SEEDER)
+--------------------------------------------------------------------------------
+Seluruh akun contoh dari UserSeeder menggunakan password default: admin123
+
+  Role         | Nama             | Email               | Keterangan / Tim
+  -------------+------------------+---------------------+-----------------------
+  Superadmin   | Abdul Wahid      | admin@bcr.id        | Akses penuh + Edit Tarif
+  Admin        | Koordinator CRM  | koordinator@bcr.id  | Admin Operasional CRM
+  Approver (1) | Budi Santoso     | gm@bcr.id           | Tahap 1 - GM
+  Approver (2) | Sari Kusuma      | cmo@bcr.id          | Tahap 2 - CMO
+  Approver (3) | Hendra Pratama   | direksi@bcr.id      | Tahap 3 - Management*
+  Manager      | Andi Wijaya      | manager1@bcr.id     | Kepala Tim Manager 1
+  Manager      | Dewi Anggraini   | manager2@bcr.id     | Kepala Tim Manager 2
+  Sales        | Nadia Putri      | nadia@bcr.id        | Anggota Tim Manager 1
+  Sales        | Arif Rahman      | arif@bcr.id         | Anggota Tim Manager 1
+  Sales        | Dina Safitri     | dina@bcr.id         | Anggota Tim Manager 2
+  Sales        | Rizky Pratama    | rizky@bcr.id        | Anggota Tim Manager 2
+
+  * Management (Approver Tahap 3) & Superadmin adalah satu-satunya role yang
+    berwenang mengubah Pengaturan Tarif & Rumus Perhitungan.
+
+
+================================================================================
+3. RINCIAN LENGKAP 5 ROLE DI DALAM WEB
+================================================================================
+
+--------------------------------------------------------------------------------
+ROLE 1: SUPERADMIN (Pemilik Sistem / Pimpinan Utama)
+--------------------------------------------------------------------------------
+A. Menu Sidebar yang Tampil (11 Menu):
+   1. Dashboard Eksekutif        7. Marketing
+   2. Antrean Approval           8. Tim & Target Sales
+   3. Customer & Lead Lock       9. Laporan
+   4. Jadwal & Visit            10. Kelola User & Role
+   5. Master Stok Unit          11. Pengaturan Tarif & Rumus
+   6. Booking & Transaksi
+
+B. Ngapain Aja di Web (Aktivitas Harian):
+   - Mengawasi performa penjualan, komisi, prospek, dan konversi seluruh tim.
+   - Membuat, mengubah, menonaktifkan, mereset password, atau menghapus akun
+     pegawai (Superadmin, Admin, Approver, Manager, Sales) beserta relasi tim
+     Manager dan tahap Approver-nya.
+   - Menyesuaikan tarif, rumus komisi, PPN, SLA, daftar skema bayar, dan sumber
+     data kapan saja kebijakan perusahaan berubah.
+   - Menjadi pengambil keputusan cadangan (override) di Antrean Approval jika
+     GM/CMO/Management berhalangan.
+
+C. Hak Akses (Bisa Apa Aja):
+   - Penuh (Create, Read, Update, Delete) di seluruh modul operasional CRM.
+   - Kelola User & Role: Tambah user, ubah role/tim/tahap approver, aktifkan /
+     nonaktifkan akun, reset password, dan hapus akun selain akun sendiri.
+   - Pengaturan Tarif & Rumus (/pengaturan): Edit penuh PPN (%), status harga
+     termasuk PPN, Closing Fee (Rp), Won Bonus (%), Default Booking Fee, Harga
+     Dasar Unit, Target Unit Sales, batas hari reminder follow-up, lead aging,
+     SLA approval (jam), mode rumus konversi, daftar Payment Terms, dan daftar
+     Sumber Data (lengkap dengan kalkulator simulasi komisi langsung).
+   - Antrean Approval: Dapat Approve / Reject pengajuan di tahap 1, 2, maupun 3.
+   - Lead Lock: Dapat Unlock ke Open Pool atau Transfer prospek antar-sales
+     dengan alasan wajib yang tercatat di log audit.
+   - Laporan: Melihat, mencetak, dan mengunduh CSV seluruh laporan.
+
+D. Batasan:
+   - Tidak dapat menghapus atau menonaktifkan akun Superadmin miliknya sendiri
+     yang sedang login agar sistem tidak terkunci tanpa pemilik.
+
+
+--------------------------------------------------------------------------------
+ROLE 2: ADMIN (Admin CRM / Koordinator Operasional)
+--------------------------------------------------------------------------------
+A. Menu Sidebar yang Tampil (10 Menu):
+   1. Dashboard                  6. Booking & Transaksi
+   2. Customer & Lead Lock       7. Marketing
+   3. Jadwal & Visit             8. Tim & Target Sales
+   4. Master Stok Unit           9. Laporan
+   5. Daftar User (Read-Only)   10. Pengaturan Tarif (Read-Only)
+
+B. Ngapain Aja di Web (Aktivitas Harian):
+   - Menerima prospek masuk dari iklan/kantor lalu mendistribusikannya (assign)
+     ke Sales yang bertugas.
+   - Menangani permintaan buka kunci (Unlock) atau pemindahan (Transfer) prospek
+     antar-sales jika ada sales berhalangan atau resign.
+   - Memperbarui ketersediaan Master Stok Unit (tambah unit baru, ubah harga
+     dasar, blok, cluster, LT/LB, catatan, atau status unit).
+   - Mengelola administrasi pasca-booking/Won: mencatat pembayaran masuk/DP,
+     memperbarui status berkas KPR & bank, mengubah nama skema khusus
+     (deal_name override), menjadwalkan BAST, atau memproses pembatalan.
+   - Mencatat biaya iklan harian (Meta & TikTok) untuk perhitungan CPL serta
+     memantau produksi & penayangan konten ASTA di menu Marketing.
+   - Mengatur daftar anggota Tim Sales & target unit bulanan, lalu mencetak
+     atau mengekspor laporan CSV untuk rapat manajemen.
+
+C. Hak Akses (Bisa Apa Aja):
+   - Customer & Lead Lock: Input prospek, assign PIC, Unlock / Transfer lead
+     (wajib isi alasan), dan hapus prospek duplikat/tidak valid.
+   - Master Stok Unit: CRUD penuh (hapus hanya untuk unit yang belum terikat
+     booking/transaksi).
+   - Booking & Transaksi: Edit detail transaksi, override deal_name, catat
+     pembayaran/KPR/BAST, dan proses pembatalan transaksi.
+   - Marketing, Tim & Target Sales, Laporan: Akses penuh + cetak & ekspor CSV.
+   - Daftar User & Pengaturan Tarif: Melihat data saja (Read-Only).
+
+D. Batasan (Tidak Bisa Apa):
+   - Tidak bisa menambah, mengedit, mereset password, atau menghapus akun user.
+   - Tidak bisa mengubah Pengaturan Tarif & Rumus.
+   - Tidak bisa menyetujui atau menolak Antrean Approval (GM/CMO/Management).
+
+
+--------------------------------------------------------------------------------
+ROLE 3: APPROVER (Pejabat Persetujuan Berjenjang - 3 Sub-Tahap)
+--------------------------------------------------------------------------------
+Role Approver dibagi menjadi 3 tingkat berdasarkan kolom approver_stage:
+  - Tahap 1 = GM (General Manager)
+  - Tahap 2 = CMO (Chief Marketing Officer)
+  - Tahap 3 = Management (Direksi / Pemilik Kebijakan)
+
+A. Menu Sidebar yang Tampil:
+   - Semua Approver: Dashboard Eksekutif, Antrean Approval (dengan badge jumlah
+     antrean aktif), Booking & Transaksi, Stok Unit (Read-Only), Laporan, dan
+     Pengaturan Tarif & Rumus.
+   - Tambahan khusus CMO (Tahap 2) & Management (Tahap 3): Menu Marketing.
+
+B. Ngapain Aja di Web (Aktivitas Harian):
+   - Memantau ringkasan KPI eksekutif, nilai penjualan, dan komisi di Dashboard
+     Eksekutif serta halaman Laporan.
+   - Membuka menu Antrean Approval untuk memeriksa pengajuan booking yang masuk
+     di tahap kewenangannya (cek unit, harga, payment term, KTP/NPWP, dan
+     catatan tahap sebelumnya), lalu klik Approve atau Reject.
+   - Khusus CMO & Management: Mengawasi dan mengelola biaya iklan (CPL) serta
+     daftar konten ASTA di menu Marketing.
+   - Khusus Management (Tahap 3): Mengubah tarif PPN, Closing Fee, Won Bonus %,
+     Payment Terms, dan rumus perhitungan di menu Pengaturan Tarif & Rumus.
+
+C. Hak Akses Spesifik per Tahap:
+   - Tahap 1 (GM):
+     * Approve booking baru -> naik ke Tahap 2 (CMO).
+     * Reject (wajib alasan) -> booking dibatalkan & unit kembali Available.
+     * Pengaturan Tarif: Read-Only.
+   - Tahap 2 (CMO):
+     * Approve booking lolos GM -> naik ke Tahap 3 (Management).
+     * Reject (wajib alasan) -> booking dibatalkan & unit kembali Available.
+     * Marketing: Akses penuh. Pengaturan Tarif: Read-Only.
+   - Tahap 3 (Management):
+     * Approve final -> status berubah menjadi WON, komisi Sales terkunci
+       sesuai tarif aktif, dan status unit berubah menjadi Booked.
+     * Reject (wajib alasan) -> booking dibatalkan & unit kembali Available.
+     * Marketing: Akses penuh.
+     * Pengaturan Tarif & Rumus: EDIT PENUH (setara Superadmin).
+
+D. Batasan (Tidak Bisa Apa):
+   - Masing-masing tahap hanya bisa memutuskan antrean di tahap miliknya.
+   - Stok Unit bersifat Read-Only (tidak bisa tambah/ubah/hapus master unit).
+   - Tidak memiliki akses Kelola User & Role.
+
+
+--------------------------------------------------------------------------------
+ROLE 4: MANAGER (Sales Manager / Kepala Tim Sales)
+--------------------------------------------------------------------------------
+A. Menu Sidebar yang Tampil (5 Menu):
+   1. Dashboard Manager          4. Booking Tim
+   2. Customer Tim               5. Stok Unit (Read-Only)
+   3. Jadwal & Visit Tim
+
+B. Ngapain Aja di Web (Aktivitas Harian):
+   - Membuka Dashboard Manager setiap pagi untuk memantau 6 KPI timnya:
+     Database Tim, Prospek Hot, Rasio Appointment vs Visit, Unit Pending/Booked,
+     Deal Won, serta Ranking Aktivitas masing-masing Sales di bawah timnya.
+   - Mengecek prospek milik anggota tim yang belum difollow-up atau mulai
+     terbengkalai (aging), lalu mengarahkan sales terkait.
+   - Memeriksa kualitas follow-up anggota tim beserta bukti screenshot chat WA
+     di menu Customer Tim.
+   - Memantau jadwal kunjungan konsumen dan bukti foto visit di Jadwal & Visit
+     Tim, serta mengawal pengajuan booking tim hingga lolos approval di menu
+     Booking Tim.
+
+C. Hak Akses (Bisa Apa Aja):
+   - Melihat seluruh Customer, log follow-up, Jadwal & Visit, serta Booking
+     milik Sales yang terhubung ke timnya (users.manager_id = ID Manager).
+   - Membantu pencatatan jadwal/kunjungan untuk anggota timnya.
+   - Melihat ketersediaan Master Stok Unit secara Read-Only.
+
+D. Batasan (Tidak Bisa Apa):
+   - Data terkunci otomatis hanya untuk timnya sendiri (tidak dapat melihat
+     data tim Manager lain).
+   - Tidak bisa menyetujui/menolak Antrean Approval.
+   - Tidak bisa mengubah Master Stok Unit, tidak bisa mengakses Marketing,
+     Laporan manajemen penuh, Kelola User, maupun Pengaturan Tarif.
+
+
+--------------------------------------------------------------------------------
+ROLE 5: SALES (Tenaga Pemasar / Sales Lapangan)
+--------------------------------------------------------------------------------
+A. Menu Sidebar yang Tampil (5 Menu):
+   1. Home Sales                 4. Stok Unit
+   2. Customer Saya              5. Booking Saya
+   3. Jadwal & Visit
+
+B. Ngapain Aja di Web (Aktivitas Harian per Menu):
+   1. Home Sales:
+      - Mengecek Kartu Komisi Merah: total komisi terkunci dari deal Won
+        (Closing Fee + Won Bonus dari harga eksklusif PPN) serta potensi komisi
+        dari deal yang masih menunggu approval.
+      - Melihat 4 metrik performa pribadi, 3 pengingat tugas otomatis (prospek
+        lewat batas follow-up, prospek aging, jadwal hari ini), dan daftar
+        appointment hari ini.
+   2. Customer Saya:
+      - Menambah customer baru cukup 3 field wajib (Nama, No. WA, Sumber) yang
+        otomatis memeriksa duplikat No. WA (Lead Lock) agar tidak bentrok
+        dengan sales lain.
+      - Mengklaim prospek bebas dari Open Pool (jika ada lead yang di-unlock
+        oleh Admin/Superadmin).
+      - Mencatat hasil follow-up, mengubah suhu prospek (Cold / Warm / Hot),
+        dan mengunggah screenshot chat WA sebagai bukti.
+   3. Jadwal & Visit:
+      - Menjadwalkan janji temu konsumen (Appointment) dan menyimpannya ke
+        Google Calendar lewat satu klik.
+      - Melakukan Konfirmasi Visit saat konsumen datang ke lokasi disertai
+        catatan hasil kunjungan dan upload foto bukti visit.
+   4. Stok Unit:
+      - Mengecek ketersediaan unit real-time (Cluster, Blok, Tipe, LT/LB,
+        Harga Dasar, Status Available/Pending/Booked/Sold) saat melayani
+        konsumen, lalu langsung klik Buat Deal pada unit yang Available.
+   5. Booking Saya:
+      - Mengajukan booking untuk customer miliknya (mendukung multi-unit /
+        repeat order dengan auto-reuse KTP & NPWP tersamar, pilih Payment Term,
+        isi harga deal, booking fee, dan bank tujuan).
+      - Memantau timeline progres Approval 3 Tahap (GM -> CMO -> Management ->
+        Won) hingga pembayaran, proses KPR, dan serah terima (BAST).
+
+C. Batasan (Tidak Bisa Apa):
+   - Hanya melihat & mengelola customer, jadwal, dan booking miliknya sendiri.
+   - Tidak bisa menghapus customer maupun menghapus riwayat log follow-up.
+   - Tidak bisa membuka kunci (Unlock) atau memindahkan kepemilikan lead.
+   - Tidak bisa mengedit/menghapus Master Stok Unit.
+   - Tidak bisa menyetujui pengajuan booking sendiri.
+   - Tidak memiliki akses ke Marketing, Laporan manajemen, Tim & Target,
+     Kelola User, maupun Pengaturan Tarif & Rumus.
+
+
+================================================================================
+4. MATRIKS RINGKAS HAK AKSES 5 ROLE
+================================================================================
+
+  Modul / Fitur             | Superadmin | Admin     | Approver      | Manager   | Sales
+  --------------------------+------------+-----------+---------------+-----------+-----------
+  Dashboard                 | Eksekutif  | Operasnl  | Eksekutif     | Tim       | Home+Komisi
+  Antrean Approval          | Semua Thp  | -         | Sesuai Thp*   | -         | -
+  Customer & Lead Lock      | Full+Lock  | Full+Lock | -             | Tim       | Milik Sdr
+  Jadwal & Visit            | Full       | Full      | -             | Tim       | Milik Sdr
+  Master Stok Unit          | CRUD       | CRUD      | Read-Only     | Read-Only | Read-Only**
+  Booking & Transaksi       | Full       | Full      | Lihat Semua   | Tim       | Milik Sdr
+  Marketing (Iklan & ASTA)  | Full       | Full      | CMO & Mgmt    | -         | -
+  Tim & Target Sales        | Full       | Full      | -             | -         | -
+  Laporan & Ekspor CSV      | Full       | Full      | Full          | -         | -
+  Kelola User & Role        | CRUD       | Read-Only | -             | -         | -
+  Pengaturan Tarif & Rumus  | EDIT       | Read-Only | EDIT (Mgmt)*  | -         | -
+
+  Keterangan:
+  *  Approver Tahap 1 = GM, Tahap 2 = CMO, Tahap 3 = Management (hanya Tahap 3
+     Management dan Superadmin yang bisa EDIT Pengaturan Tarif & Rumus).
+  ** Sales melihat Stok Unit secara Read-Only dan dapat langsung menekan tombol
+     Buat Deal / Booking pada unit berstatus Available.
+================================================================================

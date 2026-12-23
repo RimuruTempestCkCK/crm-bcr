@@ -286,3 +286,100 @@ textarea {
 .summary {
   margin-top: 16px;
 }
+
+/* Alur Sales v2 Components: Commission Card, Pills, Approval Stepper & Nav Badge */
+.comm-card {
+  background: linear-gradient(135deg, #b83324 0%, #8c2217 100%);
+  color: #fff;
+  border-radius: 16px;
+  padding: 22px 24px;
+  display: grid;
+  gap: 8px;
+  box-shadow: 0 10px 26px #8c221729;
+}
+.comm-sub {
+  font-size: 0.85rem;
+  color: #ffdcd8;
+  font-weight: 700;
+}
+.comm-amount {
+  font-size: clamp(1.8rem, 3vw, 2.35rem);
+  font-weight: 700;
+  letter-spacing: -1px;
+  line-height: 1.15;
+}
+.comm-detail {
+  font-size: 0.86rem;
+  color: #ffeae7;
+}
+.comm-pill {
+  display: inline-block;
+  width: fit-content;
+  margin-top: 4px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: #ffffff22;
+  color: #fff;
+  font-size: 0.81rem;
+  font-weight: 700;
+}
+.pill-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.pill-btn {
+  padding: 8px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--edge);
+  background: #fff;
+  color: var(--dark);
+  font-size: 0.86rem;
+  font-weight: 700;
+}
+.pill-btn.on {
+  background: var(--dark);
+  border-color: var(--dark);
+  color: #fff;
+}
+.stepper {
+  display: grid;
+  gap: 12px;
+  margin-top: 12px;
+}
+.step-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 10px 12px;
+  background: #f8fbfa;
+  border: 1px solid var(--edge);
+  border-radius: 10px;
+}
+.step-dot {
+  width: 12px;
+  height: 12px;
+  margin-top: 4px;
+  border-radius: 50%;
+  background: #cfd9d5;
+  flex-shrink: 0;
+}
+.step-dot.done {
+  background: #107559;
+}
+.step-dot.active {
+  background: #d79e45;
+  box-shadow: 0 0 0 4px #d79e4533;
+}
+.step-dot.rej {
+  background: #b83324;
+}
+.nav-badge {
+  margin-left: auto;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: #d94636;
+  color: #fff;
+  font-size: 0.74rem;
+  font-weight: 700;
+}
