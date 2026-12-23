@@ -345,6 +345,18 @@ function popup(title, content, size = "md", foot = "") {
   const bodyEl = m.querySelector(".dbody");
   if (bodyEl) bodyEl.scrollTop = 0;
 }
+function previewAttachment(url, title = "Lampiran", backFn = null) {
+  const safeUrl = esc(url);
+  const foot =
+    (backFn ? `<button class="btn mini" type="button" onclick="${backFn}">Kembali</button>` : "") +
+    `<button class="btn primary mini" type="button" onclick="$('#modal').close()">Tutup</button>`;
+  popup(
+    title,
+    `<div style="text-align:center"><img src="${safeUrl}" alt="${esc(title)}" style="max-width:100%;max-height:72vh;width:auto;height:auto;border-radius:8px;object-fit:contain;display:inline-block" onerror="this.outerHTML='<div class=\\'empty\\'>Lampiran tidak dapat dimuat.</div>'" /></div>`,
+    "lg",
+    foot,
+  );
+}
 const field = (title, k, v = "", type = "text", extra = "", cls = "") =>
     `<label class="${cls}">${title}<input name="${k}" type="${type}" value="${esc(v)}" ${extra}></label>`,
   sel = (title, k, o, extra = "", cls = "") =>

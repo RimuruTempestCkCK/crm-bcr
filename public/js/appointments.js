@@ -44,7 +44,7 @@ function agenda() {
           const badge = a.visit_status === "Visited" ? tag("Visited", "mint") : a.visit_status === "Not visited" ? tag("Tidak hadir", "red") : tag("Terjadwal", "gold");
           const confBtn = (isSales || isAdmin || isSuperadmin) && a.visit_status === "Scheduled"
             ? `<button class="btn mini primary" onclick="confirmVisitModal(${a.id})">Konfirmasi</button>`
-            : a.photo_url ? `<a class="btn mini" target="_blank" href="${esc(baseUrl + "/" + a.photo_url)}">Foto</a>` : "—";
+            : a.photo_url ? `<button type="button" class="btn mini" onclick="previewAttachment('${esc(baseUrl + "/" + a.photo_url)}','Foto Visit · ${esc(ld?.name || "Customer")}')">Foto</button>` : "—";
           return tr([
             `<b>${fmt(num(a.scheduled_date), true)}</b><small>${esc(a.scheduled_time)} WIB</small>`,
             ld ? nm(ld) : `Customer #${a.lead_id}`,

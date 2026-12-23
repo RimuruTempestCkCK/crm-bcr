@@ -165,7 +165,7 @@ function detail(id, uid = "") {
     .slice()
     .reverse()
     .map((l) => {
-      const att = l.attachment ? `<div><a class="link" target="_blank" href="${esc(baseUrl + "/" + l.attachment)}">Lihat lampiran</a></div>` : "";
+      const att = l.attachment ? `<div><button type="button" class="link" onclick="previewAttachment('${esc(baseUrl + "/" + l.attachment)}','Lampiran Follow-up · ${esc(x.name)}','detail(${x.id})')">Lihat lampiran</button></div>` : "";
       return `<div class="log-item"><small>${fmt(l.d, true)}${l.actor ? " · " + esc(l.actor) : ""}</small>${esc(l.t)}${att}</div>`;
     })
     .join("")}</div></div>`;
