@@ -5,40 +5,33 @@
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <meta name="theme-color" content="#103d35" />
     <title><?= esc($title ?? 'Masuk | BCR CRM & Penjualan') ?></title>
-    <link rel="icon" type="image/png" href="<?= base_url('logo-bcr.png') ?>" />
-    <link rel="apple-touch-icon" href="<?= base_url('logo-bcr.png') ?>" />
+    <link rel="icon" type="image/png" href="<?= base_url('img/favicon.png') ?>?v=<?= @filemtime(FCPATH . 'img/favicon.png') ?: 1 ?>" />
+    <link rel="apple-touch-icon" href="<?= base_url('img/favicon.png') ?>?v=<?= @filemtime(FCPATH . 'img/favicon.png') ?: 1 ?>" />
     <?php foreach (['css/base-layout.css', 'css/auth.css'] as $cssFile): ?>
       <link rel="stylesheet" href="<?= base_url($cssFile) ?>?v=<?= @filemtime(FCPATH . $cssFile) ?: 1 ?>" />
     <?php endforeach; ?>
   </head>
   <body class="auth-page">
-    <div class="auth-card auth-split">
-      <div class="auth-visual">
-        <div class="auth-visual-top">
-          <span class="auth-env">CRM</span>
-        </div>
-        <div class="auth-visual-center">
-          <img
-            class="auth-hero-logo"
-            src="<?= base_url('logo-bcr.png') ?>"
-            alt="Logo Bumi Citra Regency"
-          />
-          <div class="auth-visual-brand">
+    <div class="auth-shell">
+      <section class="auth-card" aria-labelledby="loginTitle">
+        <div class="auth-brand">
+          <div class="auth-logo-box">
+            <img
+              class="auth-logo"
+              src="<?= base_url('logo-bcr.png') ?>"
+              alt="Logo Bumi Citra Regency"
+            />
+          </div>
+          <div class="auth-brand-text">
             <b>Bumi Citra Regency</b>
-            <span>Sistem CRM &amp; Penjualan Properti</span>
+            <span>Sistem CRM &amp; Penjualan</span>
           </div>
         </div>
-        <div class="auth-visual-foot">
-          <span>Portal Internal Tim Penjualan &amp; Manajemen</span>
-        </div>
-      </div>
 
-      <div class="auth-panel">
-        <div class="auth-body">
-          <div class="auth-head">
-            <h1>Masuk ke BCR CRM</h1>
-            <p class="sub">Sistem CRM &amp; Penjualan Bumi Citra Regency.</p>
-          </div>
+        <div class="auth-head">
+          <h1 id="loginTitle">Masuk ke Akun</h1>
+          <p class="sub">Masukkan email dan kata sandi untuk melanjutkan.</p>
+        </div>
 
         <?php if (session()->getFlashdata('error')): ?>
           <div class="auth-alert auth-alert-error" role="alert">
@@ -63,9 +56,10 @@
         <form action="<?= base_url('login') ?>" method="post" class="auth-form">
           <?= csrf_field() ?>
 
-          <label>
-            Email
+          <div class="auth-field">
+            <label for="email">Email</label>
             <input
+              id="email"
               type="email"
               name="email"
               value="<?= esc(old('email') ?? '') ?>"
@@ -73,10 +67,10 @@
               autocomplete="email"
               required
             />
-          </label>
+          </div>
 
-          <label>
-            Kata sandi
+          <div class="auth-field">
+            <label for="password">Kata Sandi</label>
             <div class="pass-wrap">
               <input
                 id="password"
@@ -96,8 +90,8 @@
               >
                 <svg
                   class="icon-eye"
-                  width="19"
-                  height="19"
+                  width="18"
+                  height="18"
                   viewBox="0 0 24 24"
                   fill="none"
                   stroke="currentColor"
@@ -111,8 +105,8 @@
                 </svg>
                 <svg
                   class="icon-eye-off"
-                  width="19"
-                  height="19"
+                  width="18"
+                  height="18"
                   viewBox="0 0 24 24"
                   fill="none"
                   stroke="currentColor"
@@ -129,14 +123,12 @@
                 </svg>
               </button>
             </div>
-          </label>
+          </div>
 
-          <button type="submit" class="btn primary auth-submit">
-            Masuk
-          </button>
+          <button type="submit" class="btn primary auth-submit">Masuk</button>
         </form>
-        </div>
-      </div>
+      </section>
+      <p class="auth-foot">&copy; <?= date('Y') ?> Bumi Citra Regency</p>
     </div>
 
     <script>

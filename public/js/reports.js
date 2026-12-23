@@ -149,18 +149,17 @@ function reports() {
     return;
   }
 
-  const wonBookings = (db.bookings || []).filter((bk) => bk.status === "won");
+  const wonBookings = (db.bookings || []).filter((bk) => bk.approval_status === "Won");
   const totalComm = wonBookings.reduce(
-    (u, bk) => u + (bk.commission_total_rp || calcCommission(bk.price_total_rp).total),
+    (u, bk) => u + ((bk.closing_fee_snapshot || 0) + (bk.won_bonus_snapshot || 0) || calcCommission(bk.price).total),
     0,
   );
-  const cfg = settings();
+  const cfg = db.settings || defaultSettings;
+  const activeRemain = data()
+    .filter(hasDeal)
+    .reduce((u, x) => u + Math.max(0, x.price - x.paid), 0);
   $("#body").innerHTML =
-    `<div class="stack"><div class="print-only">${esc(filterSummary)}</div><div class="cols"><div class="card"><div class="sub">Nilai penjualan periode ini</div><div class="number">${money(sum(b, "price"))}</div><div class="sub">${b.length} unit terjual · ${c.length} booking bruto</div></div><div class="card"><div class="sub">Total komisi deal Won (${wonBookings.length} deal)</div><div class="number">${money(totalComm)}</div><div class="sub">Tarif aktif: Closing ${money(cfg.closing_fee_rp)} + Bonus ${cfg.won_bonus_percent}% (PPN ${cfg.ppn_rate_percent}%)</div></div></div><div class="card"><div class="sub">Sisa pembayaran semua transaksi aktif</div><div class="number">${money(
-      data()
-        .filter(hasDeal)
-        .reduce((u, x) => u + x.price - x.paid, 0),
-    )}</div><div class="sub">${due.length} transaksi melewati tanggal tagih berikutnya</div></div><div class="card"><h2>Rekap tim sales</h2>${table(
+    `<div class="stack"><div class="print-only">${esc(filterSummary)}</div><div class="stat-strip cols-3"><div class="stat-item"><span class="stat-label">Nilai Penjualan Periode Ini</span><strong class="stat-val">${money(sum(b, "price"))}</strong><div class="stat-sub">${b.length} terjual · ${c.length} booking bruto</div></div><div class="stat-item accent"><span class="stat-label">Total Komisi Won (${wonBookings.length} deal)</span><strong class="stat-val">${money(totalComm)}</strong><div class="stat-sub">Closing ${money(cfg.closing_fee_rp)} + Bonus ${cfg.won_bonus_percent}%</div></div><div class="stat-item"><span class="stat-label">Sisa Pembayaran Aktif</span><strong class="stat-val">${money(activeRemain)}</strong><div class="stat-sub">${due.length} melewati tanggal tagih</div></div></div><div class="card"><h2>Rekap tim sales</h2>${table(
       rh,
       [...a, ["Total", ...rh.slice(1).map((_, i) => sum(a, i + 1))]].map((r) =>
         tr(r.map((v, i) => (i === 5 ? money(v) : v))),

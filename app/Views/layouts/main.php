@@ -5,8 +5,8 @@
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <meta name="theme-color" content="#103d35" />
     <title><?= esc($title ?? 'BCR | CRM & Penjualan') ?></title>
-    <link rel="icon" type="image/png" href="<?= base_url('logo-bcr.png') ?>" />
-    <link rel="apple-touch-icon" href="<?= base_url('logo-bcr.png') ?>" />
+    <link rel="icon" type="image/png" href="<?= base_url('img/favicon.png') ?>?v=<?= @filemtime(FCPATH . 'img/favicon.png') ?: 1 ?>" />
+    <link rel="apple-touch-icon" href="<?= base_url('img/favicon.png') ?>?v=<?= @filemtime(FCPATH . 'img/favicon.png') ?: 1 ?>" />
     <?php foreach (['css/base-layout.css', 'css/components.css', 'css/modals-alerts.css', 'css/responsive-print.css'] as $cssFile): ?>
       <link rel="stylesheet" href="<?= base_url($cssFile) ?>?v=<?= @filemtime(FCPATH . $cssFile) ?: 1 ?>" />
     <?php endforeach; ?>

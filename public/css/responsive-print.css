@@ -1,59 +1,31 @@
 @media (min-width: 1580px) {
   :root {
-    --side: 255px;
-    --gap: 26px;
+    --side: 244px;
+    --gap: 20px;
   }
   .card {
-    padding: 26px;
-  }
-  .kpi {
-    padding: 23px;
+    padding: 20px 22px;
   }
   .chart > svg {
-    height: 260px;
-  }
-  .piebox {
-    min-height: 231px;
+    height: 235px;
   }
 }
-@media (max-width: 1310px) {
+@media (max-width: 1366px) {
   :root {
-    --side: 210px;
+    --side: 218px;
     --gap: 16px;
   }
-  .kpis {
-    gap: 12px;
-  }
   .card {
-    padding: 18px;
-  }
-  .kpi {
-    padding: 16px;
+    padding: 16px 18px;
   }
   .grid {
-    grid-template-columns: minmax(0, 1.43fr) minmax(335px, 1fr);
+    grid-template-columns: minmax(0, 1.45fr) minmax(280px, 1fr);
   }
-  aside {
-    padding-left: 11px;
-    padding-right: 11px;
+  .stat-strip.cols-6 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
-  .brand {
-    padding-left: 7px;
-  }
-  .brand b {
-    font-size: 1.19rem;
-  }
-  .kpi .foot {
-    font-size: 0.78rem;
-  }
-  .spark {
-    width: 30%;
-  }
-  .piebox {
-    gap: 14px;
-  }
-  .piekeys > div {
-    font-size: 0.84rem;
+  .stat-strip.cols-6 .stat-item {
+    border-bottom: 1px solid #edf2f0;
   }
 }
 .nav-drop {
@@ -65,7 +37,7 @@
 .nav-parent-left {
   display: inline-flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
 }
 .nav-parent .chev {
   transition: transform 0.18s ease;
@@ -76,7 +48,7 @@
 }
 .nav-sub {
   display: none;
-  padding-left: 18px;
+  padding-left: 16px;
   margin: 2px 0 4px;
 }
 .nav-drop.open .nav-sub {
@@ -84,8 +56,8 @@
   gap: 2px;
 }
 .nav-sub a {
-  padding: 8px 12px;
-  font-size: 0.86rem;
+  padding: 7px 10px;
+  font-size: 0.84rem;
   color: #b7d2c9;
 }
 body.collapsed aside .nav-sub,
@@ -102,23 +74,25 @@ body.collapsed aside .nav-parent {
   }
   aside,
   body.collapsed aside {
-    width: 245px;
+    width: 248px;
     height: 100dvh;
-    padding: 20px 14px 16px;
-    overflow: hidden;
+    padding: 18px 12px 14px;
+    overflow-y: auto;
+    overflow-x: hidden;
     transform: translateX(-110%);
     transition: transform 0.22s ease;
   }
   body.collapsed aside .brand > div,
   body.collapsed aside .group,
   body.collapsed aside .nav-label,
+  body.collapsed aside .nav-badge,
   body.collapsed aside .user > div {
     display: block;
   }
   body.collapsed aside a,
   body.collapsed aside button {
     justify-content: flex-start;
-    padding: 12px 14px;
+    padding: 9px 11px;
   }
   body.open aside {
     transform: none;
@@ -133,39 +107,38 @@ body.collapsed aside .nav-parent {
   .shell {
     margin-left: 0;
   }
-  .brand {
-    padding: 0 12px 26px;
-  }
   main {
-    padding-top: 20px;
+    padding-top: 18px;
   }
 }
-@media (max-width: 855px) {
+@media (max-width: 900px) {
   .grid,
   .cols {
     grid-template-columns: minmax(0, 1fr);
   }
-  .kpis {
+  .stat-strip,
+  .kpis,
+  .stat-strip.cols-3,
+  .stat-strip.cols-6 {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .piebox {
-    gap: 35px;
+  .stat-item,
+  .kpi {
+    border-bottom: 1px solid #edf2f0;
+  }
+  .stat-item:nth-child(2n),
+  .kpi:nth-child(2n) {
+    border-right: 0;
   }
   .top {
-    margin-bottom: 18px;
-  }
-  .piekeys > div {
-    font-size: 0.94rem;
-  }
-  .kpi .foot {
-    font-size: 0.85rem;
+    margin-bottom: 14px;
   }
 }
 @media (max-width: 720px) {
   .card-toolbar {
     flex-direction: column;
     align-items: stretch;
-    gap: 10px;
+    gap: 8px;
   }
   .card-toolbar .tools {
     display: grid;
@@ -193,10 +166,13 @@ body.collapsed aside .nav-parent {
   }
   .tabs {
     display: flex;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
     width: 100%;
   }
   .tabs button {
-    flex: 1;
+    flex: 1 0 auto;
     justify-content: center;
   }
   .top .tools {
@@ -229,174 +205,100 @@ body.collapsed aside .nav-parent {
   }
 }
 @media (max-width: 560px) {
+  :root {
+    --gap: 12px;
+  }
   .topbar-name,
   .topbar-sep {
     display: none;
   }
   .logout-top {
-    padding: 0 10px;
-  }
-}
-@media (max-width: 560px) {
-  :root {
-    --gap: 13px;
+    padding: 0 9px;
   }
   main {
-    padding: 21px 14px 32px;
+    padding: 16px 12px 24px;
   }
   .card {
-    border-radius: 13px;
-    padding: 16px;
+    border-radius: 11px;
+    padding: 14px;
   }
+  .stat-item,
   .kpi {
-    padding: 13px;
-    gap: 9px;
+    padding: 12px 13px;
   }
+  .stat-val,
   .kpi strong {
-    font-size: 1.68rem;
-  }
-  .kpi .ic {
-    width: 28px;
-    height: 28px;
-    border-radius: 8px;
-  }
-  .ic svg {
-    width: 17px;
-  }
-  .kpi .row {
-    font-size: 0.85rem;
-    gap: 7px;
-  }
-  .kpi .foot {
-    font-size: 0.76rem;
-    gap: 4px;
-  }
-  .spark {
-    right: 14px;
-    height: 26px;
-    width: 34%;
-    bottom: auto;
-    top: 48px;
-  }
-  .kpis {
-    gap: 10px;
-  }
-  .tools {
-    gap: 7px;
-  }
-  .top {
-    gap: 14px;
-  }
-  .btn,
-  select,
-  .top select {
-    font-size: 0.86rem;
-  }
-  .btn {
-    padding: 9px 11px;
+    font-size: 1.32rem;
   }
   .piebox {
-    gap: 16px;
-    min-height: 145px;
-    margin: 13px auto;
+    flex-direction: column;
+    gap: 14px;
+    margin: 12px auto;
   }
-  .piekeys > div {
-    font-size: 0.85rem;
-    padding: 7px 0;
+  .pie {
+    width: 148px;
+  }
+  .piekeys {
+    width: 100%;
+    max-width: none;
   }
   .chart > svg {
-    height: 180px;
-  }
-  h2 {
-    font-size: 1.06rem;
+    height: 175px;
   }
   .item {
-    font-size: 0.87rem;
-    gap: 6px;
-  }
-  .fieldgrid {
-    gap: 12px;
-  }
-  .inner {
-    padding: 17px;
-  }
-  .dhead {
-    padding: 14px 17px;
-  }
-  .top .sub {
-    font-size: 0.82rem;
-  }
-  .tabs button {
-    padding: 7px 9px;
-  }
-  .tag {
-    font-size: 0.775rem;
+    font-size: 0.85rem;
+    gap: 8px;
   }
   .item .avatar {
     display: none;
   }
-  .tools select {
+  .info-grid,
+  .fieldgrid {
+    grid-template-columns: 1fr;
+    gap: 11px;
+  }
+  dialog,
+  dialog.modal-sm,
+  dialog.modal-md,
+  dialog.modal-lg {
+    width: calc(100vw - 20px);
+    max-height: 90dvh;
+    border-radius: 12px;
+  }
+  .dhead {
+    padding: 13px 15px;
+  }
+  .dbody,
+  .inner {
+    padding: 14px 15px;
+  }
+  .dfoot {
+    padding: 10px 15px;
+  }
+  .dfoot .btn {
     flex: 1;
+    justify-content: center;
   }
-  .tools input {
-    flex-basis: 100%;
+  .dfoot .btn.danger:first-child {
+    margin-right: 0;
   }
-  .name {
-    gap: 8px;
-  }
-  .item small {
-    font-size: 0.79rem;
-  }
-  .card .between {
-    flex-wrap: wrap;
-  }
-  .card .item {
-    flex-wrap: nowrap;
-  }
-  .top .btn {
-    gap: 6px;
-  }
-  .btn svg {
-    width: 17px;
-  }
-  label input,
-  label select,
-  label textarea {
-    padding: 9px;
-    font-size: 0.91rem;
-  }
-  label select {
-    padding-right: 29px;
+  .units {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
-@media (max-width: 385px) {
-  .kpi .foot {
-    font-size: 0.75rem;
+@media (max-width: 400px) {
+  .top .tools .date-range {
+    grid-template-columns: 1fr;
+    gap: 6px;
   }
-  .kpi .row {
-    font-size: 0.8rem;
+  .top .tools .date-range .muted {
+    display: none;
   }
-  .kpi {
-    padding: 11px;
+  .stat-strip.cols-3 {
+    grid-template-columns: 1fr;
   }
-  .piebox {
-    gap: 9px;
-  }
-  .piekeys > div {
-    font-size: 0.8rem;
-  }
-  .top .tools > * {
-    flex: auto;
-  }
-  .kpi .ic {
-    width: 25px;
-    height: 25px;
-  }
-  .pie {
-    width: 42%;
-  }
-  .center b {
-    font-size: 1.5rem;
+  .stat-strip.cols-3 .stat-item {
+    border-right: 0;
   }
 }
 .print-only {
@@ -449,16 +351,4 @@ body.collapsed aside .nav-parent {
     padding: 6px;
     white-space: normal;
   }
-}
-select.mini {
-  padding-right: 33px;
-  background-position: right 8px center;
-}
-.chart text {
-  font-size: 12px;
-}
-
-aside a.logout-link:hover {
-  background: #ab453d2e;
-  color: #ffd8d4;
 }

@@ -345,10 +345,10 @@ const init = (name) =>
     `<tr ${id ? `data-open="${id}" onclick="detail(${id})"` : ""}>${cells.map((t) => `<td>${t}</td>`).join("")}</tr>`,
   tasks = () =>
     data().filter(openTask).sort((a, b) => a.next - b.next || String(a.time || "").localeCompare(String(b.time || ""))),
-  when = (x) =>
-    x.next == null
-      ? "—"
-      : tag(
-          (x.next < today ? fmt(x.next) : x.next === today ? "Hari ini" : fmt(x.next)) + " · " + (x.time || "10:00"),
-          x.next < today ? "red" : x.next === today ? "gold" : "blue",
-        );
+  when = (x) => {
+    if (x.next == null) return "—";
+    const hm = x.time || "10:00";
+    if (x.next < today) return tag(`${fmt(x.next)} · ${hm}`, "red");
+    if (x.next === today) return tag(`Hari ini · ${hm}`, "gold");
+    return `<span class="muted">${fmt(x.next)} · ${hm}</span>`;
+  };

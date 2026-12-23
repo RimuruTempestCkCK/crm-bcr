@@ -6,10 +6,10 @@ function hoursWaiting(dtStr) {
 
 function bookingStatusBadge(b) {
   if (b.approval_status === "Won") return tag(`Won · ${b.deal_stage}`, "mint");
-  if (b.approval_status === "Rejected") return tag("Rejected", "red");
-  if (b.approval_status === "Cancelled") return tag("Cancelled", "red");
+  if (b.approval_status === "Rejected") return tag("Ditolak", "red");
+  if (b.approval_status === "Cancelled") return tag("Batal", "red");
   const stg = approverLabels[b.approval_stage] || `Tahap ${b.approval_stage}`;
-  return tag(`Menunggu ${stg} (${b.approval_stage}/3)`, "gold");
+  return tag(`${stg} (${b.approval_stage}/3)`, "gold");
 }
 
 function sales() {
@@ -34,12 +34,12 @@ function sales() {
       <div class="tools">
         <input type="search" placeholder="Cari kode BK, unit, deal, atau customer" value="${esc(q)}" oninput="q=this.value;pageNum=1;keepFocus(sales)">
         ${isSales ? "" : `<select onchange="owner=+this.value;pageNum=1;sales()">${picOpts(owner, "Semua sales")}</select>`}
-        <select onchange="tab=+this.value;pageNum=1;sales()">${opts(["Semua booking", "Pending Approval", "Won / Aktif", "Rejected", "Cancelled"], tab)}</select>
+        <select onchange="tab=+this.value;pageNum=1;sales()">${opts(["Semua booking", "Pending Approval", "Won / Aktif", "Ditolak", "Batal"], tab)}</select>
       </div>
-      ${canCreate ? `<button class="btn primary" onclick="createBookingModal()">${icon("plus", 18)}Create Deal / Booking</button>` : ""}
+      ${canCreate ? `<button class="btn primary" onclick="createBookingModal()">${icon("plus", 16)}Tambah</button>` : ""}
     </div>
     ${table(
-      ["Kode & Unit", "Customer", "Deal / Payment Term", "Sales", "Harga Unit", "Status Approval", "Komisi (Est/Won)"],
+      ["Kode & Unit", "Customer", "Skema Deal", "Sales", "Harga Unit", "Status", "Komisi"],
       paged.slice.map((b) => {
         const ld = find(b.lead_id);
         const comm = b.approval_status === "Won" && (b.closing_fee_snapshot || b.won_bonus_snapshot)
@@ -50,9 +50,9 @@ function sales() {
           <td><b>${esc(ld?.name || "Customer #" + b.lead_id)}</b><small>${esc(ld?.phone || "")}</small></td>
           <td>${esc(b.deal_name)}<small>${esc(b.payment_term)}</small></td>
           <td>${esc(picName(b.pic_index))}</td>
-          <td>${money(b.price)}<small>Terbayar ${money(b.paid_amount)}</small></td>
+          <td>${money(b.price)}<small>Masuk ${money(b.paid_amount)}</small></td>
           <td>${bookingStatusBadge(b)}</td>
-          <td><b>${money(comm)}</b><small>${b.approval_status === "Won" ? "Resmi Won" : "Estimasi"}</small></td>
+          <td><b>${money(comm)}</b><small>${b.approval_status === "Won" ? "Resmi" : "Estimasi"}</small></td>
         </tr>`;
       }),
     )}
@@ -83,18 +83,21 @@ function createBookingModal(leadId = null, unitCode = "") {
     .join("");
 
   form(
-    "Create Deal & Form Booking",
-    sel("Customer", "lead_id", leadList.map((x) => `<option value="${x.id}" ${Number(x.id) === Number(selLead.id) ? "selected" : ""}>${esc(x.name)} (${esc(x.phone)})</option>`).join(""), 'onchange="prefillCustomerIds(this.value)"', "wide") +
-      `<div id="multiUnitHint" class="wide">${prevBooks.length ? `<div class="note">Booking ke-${prevBooks.length + 1} untuk customer ini · KTP, NPWP &amp; Email otomatis terisi ulang dari data sebelumnya.</div>` : ""}</div>` +
-      sel("Unit Available", "unit_code", availUnits.map((u) => `<option value="${esc(u.code)}" ${u.code === selUnit.code ? "selected" : ""}>${esc(u.cluster_name || "Asoka")} · ${esc(u.code)} (${esc(u.unit_type)} · ${money(u.base_price)})</option>`).join(""), 'onchange="prefillBookPrice(this.value)"', "wide") +
-      `<div class="wide"><small style="font-weight:700;margin-bottom:6px">Payment Term</small><input type="hidden" name="payment_term" value="${esc(terms[0])}"><div class="pill-group">${termPills}</div></div>` +
-      field("Nama Deal (otomatis ikut payment term)", "deal_name", terms[0], "text", canCustomDeal ? 'maxlength="120"' : 'readonly style="background:#f1f5f4"', "wide") +
-      field(`Harga Unit (${db.settings?.price_includes_ppn ? "termasuk PPN " + db.settings.ppn_rate_percent + "%" : "excl. PPN"})`, "price", selUnit.base_price || "", "number", 'required min="1"') +
+    "Tambah Booking",
+    `<div class="sec-title">Customer &amp; Unit</div>` +
+      sel("Customer", "lead_id", leadList.map((x) => `<option value="${x.id}" ${Number(x.id) === Number(selLead.id) ? "selected" : ""}>${esc(x.name)} (${esc(x.phone)})</option>`).join(""), 'onchange="prefillCustomerIds(this.value)"') +
+      sel("Unit Available", "unit_code", availUnits.map((u) => `<option value="${esc(u.code)}" ${u.code === selUnit.code ? "selected" : ""}>${esc(u.cluster_name || "Asoka")} · ${esc(u.code)} (${esc(u.unit_type)})</option>`).join(""), 'onchange="prefillBookPrice(this.value)"') +
+      `<div id="multiUnitHint" class="wide" ${prevBooks.length ? "" : "hidden"}>${prevBooks.length ? `<div class="note">Booking ke-${prevBooks.length + 1} untuk customer ini · KTP, NPWP &amp; Email terisi otomatis.</div>` : ""}</div>` +
+      `<div class="sec-title">Skema &amp; Nilai Transaksi</div>` +
+      `<div class="wide"><label style="margin-bottom:6px">Payment Term</label><input type="hidden" name="payment_term" value="${esc(terms[0])}"><div class="pill-group">${termPills}</div></div>` +
+      field("Nama Deal", "deal_name", terms[0], "text", canCustomDeal ? 'maxlength="120"' : "readonly", "wide") +
+      field(`Harga Unit (${db.settings?.price_includes_ppn ? "incl. PPN " + db.settings.ppn_rate_percent + "%" : "excl. PPN"})`, "price", selUnit.base_price || "", "number", 'required min="1"') +
       field("Booking Fee (Rp)", "booking_fee", db.settings?.default_booking_fee_rp || 5000000, "number", 'min="0"') +
+      `<div class="sec-title">Identitas Konsumen</div>` +
       field("No. KTP", "ktp_no", selLead.ktp_no || "", "text", 'maxlength="32" placeholder="3174..."') +
       field("NPWP", "npwp_no", selLead.npwp_no || "", "text", 'maxlength="32" placeholder="09.xxx..."') +
       field("Email Customer", "email", selLead.email || "", "email", 'maxlength="150"', "wide") +
-      `<div class="note wide">Unit otomatis menjadi <b>Pending Booking</b>. Alur Approval: <b>GM (Tahap 1) → CMO (Tahap 2) → Management (Tahap 3 / Won)</b>.</div>`,
+      `<div class="note wide">Unit berubah menjadi <b>Pending</b>. Alur persetujuan: <b>GM → CMO → Management (Won)</b>.</div>`,
     async (v) => {
       const res = await api("/api/bookings", "POST", v);
       if (res.booking) (db.bookings = db.bookings || []).unshift(res.booking);
@@ -104,7 +107,8 @@ function createBookingModal(leadId = null, unitCode = "") {
         if (idx >= 0) data()[idx] = res.lead;
       }
     },
-    "Submit for Approval",
+    "Simpan",
+    "lg",
   );
 
   window.pickPayTerm = (t) => {
@@ -128,7 +132,10 @@ function createBookingModal(leadId = null, unitCode = "") {
     if (em) em.value = ld.email || "";
     const cnt = (db.bookings || []).filter((b) => Number(b.lead_id) === Number(lid)).length;
     const hint = $("#multiUnitHint");
-    if (hint) hint.innerHTML = cnt ? `<div class="note">Booking ke-${cnt + 1} untuk customer ini · KTP, NPWP &amp; Email otomatis terisi ulang.</div>` : "";
+    if (hint) {
+      hint.hidden = !cnt;
+      hint.innerHTML = cnt ? `<div class="note">Booking ke-${cnt + 1} untuk customer ini · KTP, NPWP &amp; Email terisi otomatis.</div>` : "";
+    }
   };
 }
 
@@ -147,7 +154,7 @@ function bookingDetailModal(bookingId) {
     { no: 0, title: "Submit", rec: apprs.find((a) => Number(a.stage_no) === 0) },
     { no: 1, title: "GM · Tahap 1", rec: apprs.find((a) => Number(a.stage_no) === 1) },
     { no: 2, title: "CMO · Tahap 2", rec: apprs.find((a) => Number(a.stage_no) === 2) },
-    { no: 3, title: "Management · Tahap 3 (Final)", rec: apprs.find((a) => Number(a.stage_no) === 3) },
+    { no: 3, title: "Management · Tahap 3", rec: apprs.find((a) => Number(a.stage_no) === 3) },
   ];
 
   const stepperHtml = `<div class="stepper">${stepRows.map((st) => {
@@ -157,7 +164,7 @@ function bookingDetailModal(bookingId) {
     const dotCls = rej ? "rej" : done ? "done" : active ? "active" : "";
     const meta = st.rec
       ? `${esc(st.rec.approver_name)} · ${esc(String(st.rec.decided_at || "").slice(0, 16))}${st.rec.note ? ` · “${esc(st.rec.note)}”` : ""}`
-      : active ? `Sedang ditinjau · sudah ${waitH} jam di tahap ini` : "Menunggu tahap sebelumnya";
+      : active ? `Sedang ditinjau · ${waitH} jam` : "Menunggu tahap sebelumnya";
     return `<div class="step-row"><span class="step-dot ${dotCls}"></span><div><b>${esc(st.title)} ${st.rec ? tag(st.rec.decision, rej ? "red" : "mint") : active ? tag("Ditinjau", "gold") : ""}</b><small>${meta}</small></div></div>`;
   }).join("")}</div>`;
 
@@ -165,26 +172,26 @@ function bookingDetailModal(bookingId) {
   const canEditDeal = isAdmin || isSuperadmin;
 
   const topBanner = b.approval_status === "Pending"
-    ? `<div class="${waitH >= slaH ? "inline-alert error" : "note"}" style="margin-bottom:14px">Menunggu <b>${esc(approverLabels[b.approval_stage] || "Approver")} (Tahap ${b.approval_stage}/3)</b> · Sudah <b>${waitH} jam</b> di tahap ini.</div>`
+    ? `<div class="${waitH >= slaH ? "inline-alert error" : "note"}" style="margin-bottom:14px">Menunggu <b>${esc(approverLabels[b.approval_stage] || "Approver")} (Tahap ${b.approval_stage}/3)</b> · ${waitH} jam.</div>`
     : b.approval_status === "Won"
-      ? `<div class="inline-alert" style="margin-bottom:14px"><b>WON!</b> Komisi: Closing Fee ${money(comm.closingFee)} + Won Bonus ${money(comm.wonBonus)} = <b>${money(comm.total)}</b></div>`
-      : `<div class="inline-alert error" style="margin-bottom:14px">Status: <b>${esc(b.approval_status)}</b> · Unit ${esc(b.unit_code)} telah dikembalikan ke Available.</div>`;
+      ? `<div class="inline-alert" style="margin-bottom:14px"><span><b>WON</b> · Komisi: Closing ${money(comm.closingFee)} + Bonus ${money(comm.wonBonus)} = <b>${money(comm.total)}</b></span></div>`
+      : `<div class="inline-alert error" style="margin-bottom:14px"><span>Status: <b>${esc(b.approval_status)}</b> · Unit ${esc(b.unit_code)} kembali Available.</span></div>`;
 
   const info = `<div class="info-grid" style="margin-bottom:14px">
     <div class="info-item"><small>Unit &amp; Kode</small><b>${esc(b.unit_code)} · ${esc(b.booking_code)}</b></div>
     <div class="info-item"><small>Customer</small><b>${esc(ld?.name || "Customer #" + b.lead_id)}</b></div>
-    <div class="info-item"><small>Payment Term &amp; Deal</small><b>${esc(b.deal_name)}</b></div>
-    <div class="info-item"><small>Harga &amp; Pembayaran</small><b>${money(b.price)} (Masuk ${money(b.paid_amount)})</b></div>
-    <div class="info-item"><small>KTP · NPWP (Tersamar)</small><b>${esc(maskId(b.ktp_no, "ktp"))} · ${esc(maskId(b.npwp_no, "npwp"))}</b></div>
-    <div class="info-item"><small>Sales · Status Unit</small><b>${esc(picName(b.pic_index))} · ${esc(b.deal_stage)}</b></div>
+    <div class="info-item"><small>Skema Deal</small><b>${esc(b.deal_name)}</b></div>
+    <div class="info-item"><small>Harga &amp; Terbayar</small><b>${money(b.price)} (${money(b.paid_amount)})</b></div>
+    <div class="info-item"><small>KTP · NPWP</small><b>${esc(maskId(b.ktp_no, "ktp"))} · ${esc(maskId(b.npwp_no, "npwp"))}</b></div>
+    <div class="info-item"><small>Sales · Tahap Unit</small><b>${esc(picName(b.pic_index))} · ${esc(b.deal_stage)}</b></div>
   </div>`;
 
-  const footerBtns = `<div class="actions" style="justify-content:flex-start;margin-top:16px">
-    ${canDecide ? `<button class="btn primary" onclick="decideBookingModal(${b.id})">Proses Approve / Reject</button>` : ""}
-    ${canEditDeal ? `<button class="btn" onclick="adminEditBookingModal(${b.id})">Edit Deal / Pembayaran &amp; KPR</button>` : ""}
-  </div>`;
+  const footBtns =
+    `<button class="btn mini" type="button" onclick="$('#modal').close()">Tutup</button>` +
+    (canEditDeal ? `<button class="btn mini" type="button" onclick="adminEditBookingModal(${b.id})">Edit</button>` : "") +
+    (canDecide ? `<button class="btn primary mini" type="button" onclick="decideBookingModal(${b.id})">Putuskan</button>` : "");
 
-  popup(`${b.booking_code} · ${b.unit_code}`, topBanner + info + `<h3>Progres Approval</h3>` + stepperHtml + footerBtns);
+  popup(`${b.booking_code} · ${b.unit_code}`, topBanner + info + `<h3>Progres Approval</h3>` + stepperHtml, "lg", footBtns);
 }
 
 function decideBookingModal(bookingId) {
@@ -195,37 +202,34 @@ function decideBookingModal(bookingId) {
   const stageName = approverLabels[b.approval_stage] || `Tahap ${b.approval_stage}`;
 
   const prevHtml = prevApprs.length
-    ? prevApprs.map((a) => `<div class="note wide">Tahap ${a.stage_no} · <b>${esc(a.stage_label)} ${esc(a.decision)}</b> (${esc(a.approver_name)}) · “${esc(a.note || "-")}”</div>`).join("")
-    : '<div class="note wide">Pengajuan baru dari Sales · belum ada catatan tahap sebelumnya.</div>';
+    ? prevApprs.map((a) => `<div class="note" style="margin-bottom:8px">Tahap ${a.stage_no} · <b>${esc(a.stage_label)} ${esc(a.decision)}</b> (${esc(a.approver_name)}) · “${esc(a.note || "-")}”</div>`).join("")
+    : '<div class="note" style="margin-bottom:12px">Pengajuan baru dari Sales · belum ada catatan tahap sebelumnya.</div>';
 
   const fuCount = (ld?.logs || []).length;
   const visCount = (db.appointments || []).filter((a) => Number(a.lead_id) === Number(b.lead_id) && a.visit_status === "Visited").length;
 
-  popup(
-    `Approval · ${stageName} (Tahap ${b.approval_stage}/3)`,
-    `<div class="info-grid" style="margin-bottom:14px">
+  const body = `<div class="info-grid" style="margin-bottom:12px">
       <div class="info-item"><small>Booking &amp; Unit</small><b>${esc(b.booking_code)} · ${esc(b.unit_code)}</b></div>
       <div class="info-item"><small>Customer</small><b>${esc(ld?.name || "-")}</b></div>
       <div class="info-item"><small>Payment Term</small><b>${esc(b.deal_name)}</b></div>
       <div class="info-item"><small>Harga Unit</small><b>${money(b.price)}</b></div>
       <div class="info-item"><small>Sales</small><b>${esc(picName(b.pic_index))}</b></div>
-      <div class="info-item"><small>Riwayat Customer</small><b>${fuCount} aktivitas · ${visCount} visit · ${esc(ld?.lead_temp || "Hot")}</b></div>
+      <div class="info-item"><small>Riwayat Customer</small><b>${fuCount} aktivitas · ${visCount} visit</b></div>
     </div>
     ${prevHtml}
-    <div style="margin-top:14px"><label>Catatan Approval (wajib diisi jika Reject)<textarea id="apprNote" rows="3" maxlength="500" placeholder="Tulis catatan untuk Sales dan tahap berikutnya"></textarea></label></div>
-    <div id="apprErr" class="error"></div>
-    <div class="actions" style="margin-top:16px">
-      <button class="btn danger" type="button" onclick="submitDecision(${b.id},'reject')">Reject (Kembalikan Unit)</button>
-      <button class="btn primary" type="button" onclick="submitDecision(${b.id},'approve')">Approve ${b.approval_stage < 3 ? "→ Tahap " + (b.approval_stage + 1) : "(Final → Won)"}</button>
-    </div>`,
-  );
+    <label>Catatan Approval (wajib diisi jika menolak)<textarea id="apprNote" rows="3" maxlength="500" placeholder="Tulis catatan untuk Sales dan tahap berikutnya"></textarea></label>
+    <div id="apprErr" class="error"></div>`;
+
+  const foot = `<button class="btn danger" type="button" onclick="submitDecision(${b.id},'reject')">Tolak</button><button class="btn" type="button" onclick="$('#modal').close()">Batal</button><button class="btn primary" type="button" onclick="submitDecision(${b.id},'approve')">Setujui</button>`;
+
+  popup(`Approval · ${stageName} (${b.approval_stage}/3)`, body, "md", foot);
 }
 
 async function submitDecision(bookingId, decision) {
   const note = ($("#apprNote")?.value || "").trim();
   const errEl = $("#apprErr");
   if (decision === "reject" && !note) {
-    if (errEl) errEl.textContent = "Catatan wajib diisi saat menolak (reject) pengajuan booking.";
+    if (errEl) errEl.textContent = "Catatan wajib diisi saat menolak pengajuan booking.";
     return;
   }
   try {
@@ -252,19 +256,22 @@ function adminEditBookingModal(bookingId) {
   if (!b) return;
   const loanSteps = ["", "Pemberkasan", "Diajukan", "Analisis", "SP3K", "Ditolak", "Akad"];
   form(
-    `Kelola Deal · ${b.booking_code}`,
-    field("Nama Deal (khusus Admin/Superadmin)", "deal_name", b.deal_name || "", "text", 'required maxlength="120"', "wide") +
-      sel("Status Deal Pasca-Won", "deal_stage", optText(["Booked", "Sold", "Handover", "Cancelled"], b.deal_stage === "Pending Approval" ? "Booked" : b.deal_stage)) +
-      field("Tambahan Pembayaran Masuk (Rp)", "add_paid", 0, "number", `min="0" max="${Math.max(0, b.price - b.paid_amount)}"`) +
+    `Edit Deal · ${b.booking_code}`,
+    `<div class="sec-title">Status &amp; Pembayaran</div>` +
+      field("Nama Deal", "deal_name", b.deal_name || "", "text", 'required maxlength="120"', "wide") +
+      sel("Status Deal", "deal_stage", optText(["Booked", "Sold", "Handover", "Cancelled"], b.deal_stage === "Pending Approval" ? "Booked" : b.deal_stage)) +
+      field("Tambahan Pembayaran (Rp)", "add_paid", 0, "number", `min="0" max="${Math.max(0, b.price - b.paid_amount)}"`) +
+      `<div class="sec-title">Proses KPR &amp; Jatuh Tempo</div>` +
       field("Bank KPR", "bank_name", b.bank_name || "", "text", 'maxlength="60"') +
       sel("Tahap KPR", "loan_status", optText(loanSteps, b.loan_status || "")) +
-      field("Jatuh Tempo Berikutnya", "due_date", b.due_date || "", "date"),
+      field("Jatuh Tempo Berikutnya", "due_date", b.due_date || "", "date", "", "wide"),
     async (v) => {
       const res = await api(`/api/bookings/${bookingId}`, "PUT", v);
       if (res.booking) Object.assign(b, res.booking);
       if (res.unit) syncUnitInMemory(res.unit);
     },
-    "Simpan Perubahan",
+    "Simpan",
+    "md",
   );
 }
 
@@ -275,6 +282,7 @@ function approvalsPage() {
   const history = all.filter((b) => b.approval_status !== "Pending");
   const list = apprTab === "mine" ? mine : apprTab === "all" ? pendingAll : history;
   const paged = paginate(list, 10, pageNum, "goPage");
+  const slaH = Number(db.settings?.approval_sla_hours || 18);
 
   $("#body").innerHTML = `<div class="stack">
     <div class="tabs">
@@ -284,18 +292,21 @@ function approvalsPage() {
     </div>
     <section class="card">
       ${table(
-        ["Kode & Unit", "Customer", "Payment Term", "Harga Unit", "Sales", "Lama Menunggu", "Status", "Aksi"],
+        ["Kode & Unit", "Customer", "Skema Deal", "Harga Unit", "Sales", "Durasi", "Status", "Aksi"],
         paged.slice.map((b) => {
           const ld = find(b.lead_id);
           const wh = hoursWaiting(b.stage_updated_at || b.submitted_at);
           const canAct = b.approval_status === "Pending" && (isSuperadmin || (isApprover && Number(approverStage) === Number(b.approval_stage)));
+          const waitText = b.approval_status === "Pending"
+            ? (wh >= slaH ? `<b class="danger">${wh} jam</b>` : `${wh} jam`)
+            : "—";
           return tr([
             `<b>${esc(b.unit_code)}</b><small>${esc(b.booking_code)}</small>`,
             esc(ld?.name || "Customer #" + b.lead_id),
             esc(b.deal_name),
             money(b.price),
             esc(picName(b.pic_index)),
-            b.approval_status === "Pending" ? tag(`${wh} jam`, wh >= Number(db.settings?.approval_sla_hours || 18) ? "red" : "gold") : "—",
+            waitText,
             bookingStatusBadge(b),
             `<div class="row-actions"><button class="btn mini" onclick="bookingDetailModal(${b.id})">Detail</button>${canAct ? `<button class="btn mini primary" onclick="decideBookingModal(${b.id})">Putuskan</button>` : ""}</div>`,
           ]);

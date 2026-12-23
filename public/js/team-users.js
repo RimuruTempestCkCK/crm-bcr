@@ -2,11 +2,11 @@ function salesTeamPage() {
   const allSales = db.salesList || [];
   const filtered = allSales.filter((s) => `${s.pic_name} ${s.period_month}`.toLowerCase().includes(q.trim().toLowerCase()));
   const pagedS = paginate(filtered, 10, pageNum, "goPage");
-  $("#body").innerHTML = `<section class="card"><div class="card-toolbar"><div class="tools"><input type="search" placeholder="Cari nama sales" value="${esc(q)}" oninput="q=this.value;pageNum=1;keepFocus(salesTeamPage)"></div><button class="btn primary" onclick="saleForm()">${icon("plus", 18)}Tambah sales</button></div>${table(
-    ["Nama Sales", "Target Unit / Bulan", "Periode", "Aksi"],
+  $("#body").innerHTML = `<section class="card"><div class="card-toolbar"><div class="tools"><input type="search" placeholder="Cari nama sales" value="${esc(q)}" oninput="q=this.value;pageNum=1;keepFocus(salesTeamPage)"></div><button class="btn primary" onclick="saleForm()">${icon("plus", 16)}Tambah</button></div>${table(
+    ["Nama Sales", "Target / Bulan", "Periode", "Aksi"],
     pagedS.slice.map((s) =>
       tr([
-        `<div class="name">${avatar(s.pic_name)}<b>${esc(s.pic_name)}</b></div>`,
+        `<b>${esc(s.pic_name)}</b>`,
         `${s.target_units} unit`,
         esc(s.period_month || "-"),
         `<div class="row-actions"><button class="btn mini" onclick="saleForm(${s.id})">Edit</button><button class="btn mini danger" onclick="deleteSale(${s.id},'${esc(s.pic_name)}')">Hapus</button></div>`,
@@ -28,9 +28,8 @@ function usersPage() {
   );
   const pagedU = paginate(filtered, 10, pageNum, "goPage");
   const head = isSuperadmin ? ["Nama", "Email", "Peran & Struktur", "Status", "Aksi"] : ["Nama", "Email", "Peran & Struktur", "Status"];
-  const roleColors = { Superadmin: "gold", Admin: "blue", Manager: "blue", Approver: "red", Sales: "mint" };
 
-  $("#body").innerHTML = `<section class="card">${!isSuperadmin ? '<p class="note" style="margin-bottom:14px">Mode lihat saja — hanya <b>Superadmin</b> yang dapat menambah user, mengubah role/tim/kata sandi, atau menonaktifkan akun.</p>' : ""}<div class="card-toolbar"><div class="tools"><input type="search" placeholder="Cari nama, email, atau tim" value="${esc(q)}" oninput="q=this.value;pageNum=1;keepFocus(usersPage)"><select onchange="userRoleFilter=this.value;pageNum=1;usersPage()"><option value="">Semua peran</option>${["Superadmin", "Admin", "Approver", "Manager", "Sales"].map((r) => `<option value="${r}" ${userRoleFilter === r ? "selected" : ""}>${r}</option>`).join("")}</select><select onchange="userStatusFilter=this.value;pageNum=1;usersPage()"><option value="">Semua status</option><option value="1" ${userStatusFilter === "1" ? "selected" : ""}>Aktif</option><option value="0" ${userStatusFilter === "0" ? "selected" : ""}>Nonaktif</option></select></div>${isSuperadmin ? `<button class="btn primary" onclick="userForm()">${icon("plus", 18)}Tambah user</button>` : ""}</div>${table(
+  $("#body").innerHTML = `<section class="card">${!isSuperadmin ? '<p class="note" style="margin-bottom:12px">Mode lihat saja — hanya <b>Superadmin</b> yang dapat mengelola akun pengguna.</p>' : ""}<div class="card-toolbar"><div class="tools"><input type="search" placeholder="Cari nama, email, atau tim" value="${esc(q)}" oninput="q=this.value;pageNum=1;keepFocus(usersPage)"><select onchange="userRoleFilter=this.value;pageNum=1;usersPage()"><option value="">Semua peran</option>${["Superadmin", "Admin", "Approver", "Manager", "Sales"].map((r) => `<option value="${r}" ${userRoleFilter === r ? "selected" : ""}>${r}</option>`).join("")}</select><select onchange="userStatusFilter=this.value;pageNum=1;usersPage()"><option value="">Semua status</option><option value="1" ${userStatusFilter === "1" ? "selected" : ""}>Aktif</option><option value="0" ${userStatusFilter === "0" ? "selected" : ""}>Nonaktif</option></select></div>${isSuperadmin ? `<button class="btn primary" onclick="userForm()">${icon("plus", 16)}Tambah</button>` : ""}</div>${table(
     head,
     pagedU.slice.map((u) => {
       const isSelf = Number(u.id) === Number(cfg.user?.id || 0);
@@ -39,9 +38,9 @@ function usersPage() {
       else if (u.role === "Manager") subInfo = `<small>${esc(u.team_label || "Tim " + u.name)}</small>`;
       else if (u.role === "Sales") subInfo = `<small>${esc(mgrMap[Number(u.manager_id)] || "Belum masuk Tim Manager")}</small>`;
       const cols = [
-        `<div class="name">${avatar(u.name)}<b>${esc(u.name)}${isSelf ? ' <small style="font-weight:500;color:var(--muted)">(Anda)</small>' : ""}</b></div>`,
+        `<b>${esc(u.name)}</b>${isSelf ? ' <span class="muted">(Anda)</span>' : ""}`,
         esc(u.email),
-        `${tag(u.role, roleColors[u.role] || "blue")}${subInfo}`,
+        `<b>${esc(u.role)}</b>${subInfo}`,
         Number(u.is_active) === 1 ? tag("Aktif", "mint") : tag("Nonaktif", "red"),
       ];
       if (isSuperadmin) {
@@ -57,7 +56,7 @@ function saleForm(id = null) {
   const curMonth = iso(today).slice(0, 7);
   const defTgt = db.settings?.default_sales_target_units || 4;
   form(
-    s ? `Edit sales ${s.pic_name}` : "Tambah sales",
+    s ? `Edit Sales · ${s.pic_name}` : "Tambah Sales",
     field("Nama sales", "pic_name", s?.pic_name || "", "text", 'required maxlength="120"', "wide") +
       field("Target unit / bulan", "target_units", s?.target_units ?? defTgt, "number", 'required min="1" max="200"') +
       field("Periode (YYYY-MM)", "period_month", s?.period_month || curMonth, "text", 'required pattern="\\d{4}-\\d{2}" maxlength="7"'),
@@ -67,7 +66,8 @@ function saleForm(id = null) {
       if (Array.isArray(res.sales) && res.sales.length) team = res.sales;
       if (Array.isArray(res.target)) db.target = res.target;
     },
-    s ? "Simpan perubahan" : "Simpan sales",
+    "Simpan",
+    "sm",
   );
 }
 
@@ -79,7 +79,7 @@ function deleteSale(id, name) {
     if (Array.isArray(res.target)) db.target = res.target;
     salesTeamPage();
     toast(`Sales ${name} dihapus.`);
-  });
+  }, "Hapus");
 }
 
 function userForm(id = null) {
@@ -93,12 +93,14 @@ function userForm(id = null) {
   const curRole = u?.role || "Sales";
 
   form(
-    u ? `Edit user ${u.name}` : "Tambah user",
-    field("Nama lengkap", "name", u?.name || "", "text", 'required maxlength="120"') +
+    u ? `Edit User · ${u.name}` : "Tambah User",
+    `<div class="sec-title">Informasi Akun</div>` +
+      field("Nama lengkap", "name", u?.name || "", "text", 'required maxlength="120"') +
       field("Email", "email", u?.email || "", "email", 'required maxlength="191"') +
       sel("Peran", "role", optText(["Sales", "Manager", "Approver", "Admin", "Superadmin"], curRole), 'onchange="toggleUserRoleExtras(this.value)"') +
       sel("Status akun", "is_active", `<option value="1" ${!u || Number(u.is_active) === 1 ? "selected" : ""}>Aktif</option><option value="0" ${u && Number(u.is_active) === 0 ? "selected" : ""}>Nonaktif</option>`) +
-      `<div id="roleExtraBox" class="wide fieldgrid"></div>` +
+      `<div id="roleExtraBox" class="wide fieldgrid" hidden></div>` +
+      `<div class="sec-title">Keamanan</div>` +
       field(u ? "Kata sandi baru (opsional)" : "Kata sandi", "password", "", "password", u ? 'minlength="4" placeholder="Kosongkan jika tidak diubah"' : 'required minlength="4"', "wide"),
     async (v) => {
       const res = u ? await api(`/api/users/${u.id}`, "PUT", v) : await api("/api/users", "POST", v);
@@ -108,7 +110,8 @@ function userForm(id = null) {
       if (Array.isArray(res.sales) && res.sales.length) team = res.sales;
       if (Array.isArray(res.target)) db.target = res.target;
     },
-    u ? "Simpan perubahan" : "Simpan user",
+    "Simpan",
+    "md",
   );
 
   window.toggleUserRoleExtras = (r) => {
@@ -116,13 +119,17 @@ function userForm(id = null) {
     if (!box) return;
     if (r === "Sales") {
       box.innerHTML = sel("Tim Manager", "manager_id", mgrOpts, "", "wide");
+      box.hidden = false;
     } else if (r === "Manager") {
       box.innerHTML = field("Nama Tim Manager", "team_label", u?.team_label || "", "text", 'placeholder="Contoh: Tim Manager 1" maxlength="60"', "wide");
+      box.hidden = false;
     } else if (r === "Approver") {
       const st = Number(u?.approver_stage || 1);
       box.innerHTML = sel("Tahap Approval", "approver_stage", `<option value="1" ${st === 1 ? "selected" : ""}>Tahap 1 · GM</option><option value="2" ${st === 2 ? "selected" : ""}>Tahap 2 · CMO</option><option value="3" ${st === 3 ? "selected" : ""}>Tahap 3 · Management (Final + Hak Ubah Tarif)</option>`, "", "wide");
+      box.hidden = false;
     } else {
       box.innerHTML = "";
+      box.hidden = true;
     }
   };
   window.toggleUserRoleExtras(curRole);
@@ -137,5 +144,5 @@ function deleteUser(id, name) {
     if (Array.isArray(res.target)) db.target = res.target;
     usersPage();
     toast(`User ${name} dihapus.`);
-  });
+  }, "Hapus");
 }

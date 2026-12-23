@@ -56,7 +56,7 @@ function marketing() {
     );
     const pagedC = paginate(filteredContent, 8, pageNum, "goPage");
     $("#body").innerHTML =
-      `<div class="stack"><section class="card"><div class="legend" style="margin:0 0 14px"><b>Feed disetujui ${c.filter((x) => (x.format || "Feed") === "Feed" && x.ok).length}</b><b>Reels disetujui ${c.filter((x) => x.format === "Reels" && x.ok).length}</b><b>Sudah tayang ${c.filter((x) => x.live).length} / ${c.length}</b></div><div class="card-toolbar"><div class="tools"><input type="search" placeholder="Cari kode atau judul konten" value="${esc(q)}" oninput="q=this.value;pageNum=1;keepFocus(marketing)"><select onchange="contentFmt=this.value;pageNum=1;marketing()"><option value="">Semua format</option><option value="Feed" ${contentFmt === "Feed" ? "selected" : ""}>Feed</option><option value="Reels" ${contentFmt === "Reels" ? "selected" : ""}>Reels</option></select><select onchange="contentStatus=this.value;pageNum=1;marketing()"><option value="">Semua status</option><option value="ok" ${contentStatus === "ok" ? "selected" : ""}>Disetujui</option><option value="live" ${contentStatus === "live" ? "selected" : ""}>Sudah tayang</option><option value="draft" ${contentStatus === "draft" ? "selected" : ""}>Belum disetujui</option></select></div><button class="btn primary" onclick="contentForm()">${icon("plus", 18)}Tambah konten</button></div>${table(
+      `<div class="stack"><div class="stat-strip cols-3"><div class="stat-item"><span class="stat-label">Feed Disetujui</span><strong class="stat-val">${c.filter((x) => (x.format || "Feed") === "Feed" && x.ok).length}</strong></div><div class="stat-item"><span class="stat-label">Reels Disetujui</span><strong class="stat-val">${c.filter((x) => x.format === "Reels" && x.ok).length}</strong></div><div class="stat-item accent"><span class="stat-label">Sudah Tayang</span><strong class="stat-val">${c.filter((x) => x.live).length} / ${c.length}</strong></div></div><section class="card"><div class="card-toolbar"><div class="tools"><input type="search" placeholder="Cari kode atau judul konten" value="${esc(q)}" oninput="q=this.value;pageNum=1;keepFocus(marketing)"><select onchange="contentFmt=this.value;pageNum=1;marketing()"><option value="">Semua format</option><option value="Feed" ${contentFmt === "Feed" ? "selected" : ""}>Feed</option><option value="Reels" ${contentFmt === "Reels" ? "selected" : ""}>Reels</option></select><select onchange="contentStatus=this.value;pageNum=1;marketing()"><option value="">Semua status</option><option value="ok" ${contentStatus === "ok" ? "selected" : ""}>Disetujui</option><option value="live" ${contentStatus === "live" ? "selected" : ""}>Sudah tayang</option><option value="draft" ${contentStatus === "draft" ? "selected" : ""}>Belum disetujui</option></select></div><button class="btn primary" onclick="contentForm()">${icon("plus", 16)}Tambah</button></div>${table(
         ["ID", "Judul", "Format", "Disetujui BCR", "Sudah tayang", "Aksi"],
         pagedC.slice.map((x) => {
           const origIdx = c.findIndex((item) => item.id === x.id);
@@ -80,16 +80,16 @@ function marketing() {
   );
   const pagedS = paginate(filteredSpends, 7, pageNum, "goPage");
   $("#body").innerHTML =
-    `<div class="stack"><div class="cols"><div class="card"><div class="sub">Biaya Meta dan TikTok (${dates[period]})</div><div class="number">${money(tot)}</div></div><div class="card"><div class="sub">Biaya rata-rata per prospek iklan</div><div class="number">${n ? money(tot / n) : "â€”"}</div></div></div><section class="card"><h2>Performa tiap kanal</h2><div class="sub">Prospek dihitung saat masuk. Visit, booking dan penjualan dihitung pada tanggal kejadiannya.</div>${table(
+    `<div class="stack"><div class="stat-strip cols-3"><div class="stat-item"><span class="stat-label">Biaya Iklan (${dates[period]})</span><strong class="stat-val">${money(tot)}</strong></div><div class="stat-item"><span class="stat-label">Prospek Iklan</span><strong class="stat-val">${f(n)}</strong></div><div class="stat-item accent"><span class="stat-label">Rata-rata CPL</span><strong class="stat-val">${n ? money(tot / n) : "—"}</strong></div></div><section class="card"><h2>Performa tiap kanal</h2><div class="sub">Prospek dihitung saat masuk; visit, booking, dan penjualan pada tanggal kejadiannya.</div>${table(
       columns,
       a.map((r) =>
         tr(
           r.map((v, i) =>
-            v == null ? "â€”" : [2, 4].includes(i) ? money(v) : v,
+            v == null ? "—" : [2, 4].includes(i) ? money(v) : v,
           ),
         ),
       ),
-    )}</section><section class="card"><div class="card-toolbar"><div class="tools"><h2 style="margin-right:8px">Riwayat biaya iklan harian</h2><input type="search" placeholder="Filter tanggal (YYYY-MM-DD)" value="${esc(q)}" oninput="q=this.value;pageNum=1;keepFocus(marketing)"></div><button class="btn primary" onclick="cost()">${icon("plus", 18)}Input biaya iklan</button></div>${table(
+    )}</section><section class="card"><div class="card-toolbar"><div class="tools"><h2 style="margin-right:8px">Riwayat biaya iklan harian</h2><input type="search" placeholder="Filter tanggal (YYYY-MM-DD)" value="${esc(q)}" oninput="q=this.value;pageNum=1;keepFocus(marketing)"></div><button class="btn primary" onclick="cost()">${icon("plus", 16)}Tambah</button></div>${table(
       ["Tanggal", "Meta Ads", "TikTok Ads", "Total", "Aksi"],
       pagedS.slice.map((s) =>
         tr([
@@ -147,7 +147,8 @@ function contentForm(id = null) {
         }
       }
     },
-    item ? "Simpan perubahan" : "Simpan konten",
+    "Simpan",
+    "md",
   );
 }
 function deleteContent(id, title) {
@@ -235,6 +236,8 @@ function cost(dateStr = null) {
         ].sort((a, b) => b.day_num - a.day_num);
       }
     },
+    "Simpan",
+    "sm",
   );
 }
 function fillCost(date) {

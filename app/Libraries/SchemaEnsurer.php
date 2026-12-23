@@ -31,7 +31,7 @@ class SchemaEnsurer
             return;
         }
 
-        $flagFile = WRITEPATH . 'cache/schema_alur_sales_v2_1.flag';
+        $flagFile = WRITEPATH . 'cache/schema_alur_sales_v2_2.flag';
         if (! $force && is_file($flagFile)) {
             self::$checked = true;
 
@@ -42,6 +42,7 @@ class SchemaEnsurer
             $db    = Database::connect();
             $forge = Database::forge();
 
+            BaseTableEnsurer::ensure($db, $forge);
             self::upgradeUsers($db, $forge);
             self::upgradeUnits($db, $forge);
             self::upgradeLeads($db, $forge);

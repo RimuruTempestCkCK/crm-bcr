@@ -36,10 +36,13 @@ function paginate(arr, perPage, cur, onPageFn) {
     html: `<div class="pager"><span>Menampilkan ${from}–${to} dari ${total} data</span><div class="pager-btns"><button type="button" ${safePage <= 1 ? "disabled" : ""} onclick="${onPageFn}(${safePage - 1})">Prev</button>${nums.join("")}<button type="button" ${safePage >= pagesCount ? "disabled" : ""} onclick="${onPageFn}(${safePage + 1})">Next</button></div></div>`,
   };
 }
-function confirmPopup(title, message, onConfirm) {
+function confirmPopup(title, message, onConfirm, okLabel = "") {
+  const label = okLabel || (String(title).toLowerCase().startsWith("hapus") ? "Hapus" : "Lanjutkan");
   popup(
     title,
-    `<p class="note">${esc(message)}</p><div class="actions"><button class="btn" type="button" onclick="$('#modal').close()">Batal</button><button class="btn danger" type="button" id="confirmBtn">Ya, lanjutkan</button></div>`,
+    `<p class="note">${esc(message)}</p>`,
+    "sm",
+    `<button class="btn" type="button" onclick="$('#modal').close()">Batal</button><button class="btn danger" type="button" id="confirmBtn">${esc(label)}</button>`,
   );
   $("#confirmBtn").onclick = async () => {
     const btn = $("#confirmBtn");
@@ -50,7 +53,7 @@ function confirmPopup(title, message, onConfirm) {
       $("#modal").close();
     } catch (err) {
       btn.disabled = false;
-      btn.textContent = "Ya, lanjutkan";
+      btn.textContent = label;
       toast(err.message || "Gagal memproses.", true);
     }
   };
@@ -301,7 +304,7 @@ function render() {
       isApprover ? `Antrean persetujuan ${approverLabels[approverStage] || ""} · Tahap ${approverStage} dari 3` : "Monitoring seluruh antrean approval GM → CMO → Management",
       canEditSettings ? "Ubah tarif PPN, komisi, payment term, SLA & rumus perhitungan" : "Tarif & rumus aktif sistem (hanya Superadmin / Management yang dapat mengubah)",
     ][pg];
-  let topAction = pg === 6 ? `<button class="btn" onclick="printReport()">Cetak</button><button class="btn primary" onclick="download()">${icon("download", 18)}Unduh CSV</button>` : "";
+  let topAction = pg === 6 ? `<button class="btn" onclick="printReport()">Cetak</button><button class="btn primary" onclick="download()">${icon("download", 16)}Ekspor CSV</button>` : "";
   let dateControls = dated
     ? `<div class="select">${icon("calendar", 18)}<select aria-label="Periode" onchange="setPeriod(this.value)">${opts(dates, period)}</select></div><div class="date-range"><input type="date" aria-label="Dari tanggal" value="${esc(iso(base()))}" max="${esc(iso(today))}" onchange="setDateRange(this.value, null)"><span class="muted">–</span><input type="date" aria-label="Sampai tanggal" value="${esc(iso(endDay()))}" max="${esc(iso(today))}" onchange="setDateRange(null, this.value)"></div>`
     : "";
@@ -334,11 +337,13 @@ function goPage(n) {
   else if (pg === 2) agenda();
   else rows();
 }
-function popup(title, content) {
+function popup(title, content, size = "md", foot = "") {
   let m = $("#modal");
-  m.innerHTML = `<div class="dhead between"><h2>${esc(title)}</h2><button class="close" aria-label="Tutup" onclick="$('#modal').close()">${icon("x")}</button></div><div class="inner">${content}</div>`;
+  m.className = `modal-${size || "md"}`;
+  m.innerHTML = `<div class="dhead between"><h2>${esc(title)}</h2><button class="close" type="button" aria-label="Tutup" onclick="$('#modal').close()">${icon("x", 16)}</button></div><div class="dbody">${content}</div>${foot ? `<div class="dfoot">${foot}</div>` : ""}`;
   if (!m.open) m.showModal();
-  m.scrollTop = 0;
+  const bodyEl = m.querySelector(".dbody");
+  if (bodyEl) bodyEl.scrollTop = 0;
 }
 const field = (title, k, v = "", type = "text", extra = "", cls = "") =>
     `<label class="${cls}">${title}<input name="${k}" type="${type}" value="${esc(v)}" ${extra}></label>`,
@@ -346,11 +351,11 @@ const field = (title, k, v = "", type = "text", extra = "", cls = "") =>
     `<label class="${cls}">${title}<select name="${k}" ${extra}>${o}</select></label>`,
   area = (title, k = "note", req = "") =>
     `<label class="wide">${title}<textarea name="${k}" maxlength="500" rows="2" ${req}></textarea></label>`;
-function form(title, content, fn, submit = "Simpan") {
-  popup(
-    title,
-    `<form id="edit"><div class="fieldgrid">${content}</div><div class="error" role="alert"></div><div class="actions"><button class="btn" type="button" onclick="$('#modal').close()">Batal</button><button class="btn primary">${submit}</button></div></form>`,
-  );
+function form(title, content, fn, submit = "Simpan", size = "md") {
+  let m = $("#modal");
+  m.className = `modal-${size || "md"}`;
+  m.innerHTML = `<div class="dhead between"><h2>${esc(title)}</h2><button class="close" type="button" aria-label="Tutup" onclick="$('#modal').close()">${icon("x", 16)}</button></div><form id="edit" class="modal-form"><div class="dbody"><div class="fieldgrid">${content}</div><div class="error" role="alert"></div></div><div class="dfoot"><button class="btn" type="button" onclick="$('#modal').close()">Batal</button><button class="btn primary" type="submit">${esc(submit)}</button></div></form>`;
+  if (!m.open) m.showModal();
   $("#edit").onsubmit = async (e) => {
     e.preventDefault();
     const btn = $("#edit button.primary");
