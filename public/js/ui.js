@@ -174,8 +174,8 @@ function roleMenuGroups() {
   }
   if (isApprover) {
     const items = [
-      { pg: 9, label: "Antrean Approval", ic: "approval", badge },
       { pg: 0, label: "Dashboard Eksekutif", ic: "dash" },
+      { pg: 9, label: "Antrean Approval", ic: "approval", badge },
       { pg: 4, label: "Semua Booking", ic: "booking" },
       { pg: 3, label: "Stok Unit", ic: "units" },
     ];
@@ -294,7 +294,7 @@ function render() {
     text = [
       isSales ? "Komisi bulan ini, 4 angka kunci, dan tugas otomatis hari ini" : isManager ? "Pantau aktivitas, realisasi visit, dan ranking sales di tim Anda" : rangeLabel,
       isSales ? "Kelola customer terkunci, status Cold/Warm/Hot & riwayat follow-up" : isManager ? "Daftar customer & progres follow-up anggota tim Anda" : "Database customer lintas tim, lead aging & kontrol lock kepemilikan",
-      isSales ? "Jadwal appointment Google Calendar & konfirmasi visit" : "Pantau jadwal appointment & dokumentasi visit tim",
+      isSales ? "Jadwal appointment & konfirmasi visit" : "Pantau jadwal appointment & dokumentasi visit tim",
       isSales || isManager || isApprover ? "Cek ketersediaan Cluster/Blok/Unit & harga master (hanya lihat)" : "Kelola Master Stock unit (Cluster, Blok, LT/LB, Harga Master)",
       isSales ? "Pengajuan multi-unit booking & pantau posisi approval GM → CMO → Management" : "Daftar pengajuan booking, posisi approval & progres KPR/pembayaran",
       tab === 1 ? "Kelola konten Feed & Reels serta persetujuan tayang" : rangeLabel,

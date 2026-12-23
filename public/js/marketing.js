@@ -210,8 +210,7 @@ function cost(dateStr = null) {
       `required min="${iso(today - 59)}" max="${iso(today)}" onchange="fillCost(this.value)"`,
       "wide",
     ) +
-      channels
-        .slice(0, 2)
+      ["Meta Ads", "TikTok Ads"]
         .map((s, i) =>
           field(
             s + " (Rp)",

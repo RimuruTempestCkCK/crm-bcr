@@ -344,6 +344,9 @@ class BookingApi extends BaseApiController
         if (! $booking) {
             return $this->jsonError('Booking tidak ditemukan.', 404);
         }
+        if (strtolower((string) ($booking['approval_status'] ?? '')) === 'rejected') {
+            return $this->jsonError('Booking yang sudah ditolak tidak dapat diubah status deal-nya.');
+        }
 
         $in      = $this->input();
         $update  = [];

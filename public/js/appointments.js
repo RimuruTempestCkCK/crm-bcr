@@ -42,17 +42,16 @@ function agenda() {
         paged.slice.map((a) => {
           const ld = find(a.lead_id);
           const badge = a.visit_status === "Visited" ? tag("Visited", "mint") : a.visit_status === "Not visited" ? tag("Tidak hadir", "red") : tag("Terjadwal", "gold");
-          const gcal = `<a class="btn mini" target="_blank" rel="noopener" href="${esc(googleCalUrl(a, ld?.name || "Customer"))}">Kalender</a>`;
           const confBtn = (isSales || isAdmin || isSuperadmin) && a.visit_status === "Scheduled"
             ? `<button class="btn mini primary" onclick="confirmVisitModal(${a.id})">Konfirmasi</button>`
-            : a.photo_url ? `<a class="btn mini" target="_blank" href="${esc(baseUrl + "/" + a.photo_url)}">Foto</a>` : "";
+            : a.photo_url ? `<a class="btn mini" target="_blank" href="${esc(baseUrl + "/" + a.photo_url)}">Foto</a>` : "—";
           return tr([
             `<b>${fmt(num(a.scheduled_date), true)}</b><small>${esc(a.scheduled_time)} WIB</small>`,
             ld ? nm(ld) : `Customer #${a.lead_id}`,
             esc(a.location || "Marketing Gallery"),
             esc(picName(a.pic_index)),
             badge,
-            `<div class="row-actions">${gcal}${confBtn}</div>`,
+            `<div class="row-actions">${confBtn}</div>`,
           ]);
         }),
       )}
@@ -74,8 +73,7 @@ function appointmentModal(leadId = null) {
     sel("Customer", "lead_id", leadOpts, "", "wide") +
       field("Tanggal", "scheduled_date", iso(today + 1), "date", `required min="${iso(today)}"`) +
       field("Jam WIB", "scheduled_time", "10:00", "time", "required") +
-      field("Lokasi / Unit Contoh", "location", "Marketing Gallery · Unit Contoh Asoka", "text", 'required maxlength="150"', "wide") +
-      `<div class="note wide">Setelah disimpan, klik <b>Kalender</b> untuk menambahkan pengingat ke Google Calendar.</div>`,
+      field("Lokasi / Unit Contoh", "location", "Marketing Gallery · Unit Contoh Asoka", "text", 'required maxlength="150"', "wide"),
     async (v) => {
       const res = await api("/api/appointments", "POST", v);
       if (res.appointment) (db.appointments = db.appointments || []).unshift(res.appointment);

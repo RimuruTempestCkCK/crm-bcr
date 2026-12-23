@@ -170,8 +170,11 @@ function detail(id, uid = "") {
     })
     .join("")}</div></div>`;
 
+  const isOpenPoolSales = !x.is_locked && isSales;
   const footBtns = canAct
-    ? `${isAdmin || isSuperadmin ? `<button class="btn danger mini" type="button" onclick="removeLead(${x.id})">Hapus</button>` : ""}${isAdmin || isSuperadmin ? `<button class="btn mini" type="button" onclick="ownershipModal(${x.id})">Lock</button>` : ""}${!x.is_locked && isSales ? `<button class="btn mini" type="button" onclick="claimLead(${x.id});$('#modal').close()">Ambil</button>` : ""}<button class="btn mini" type="button" onclick="appointmentModal(${x.id})">Jadwal</button><button class="btn mini" type="button" onclick="followupModal(${x.id})">Follow-up</button><button class="btn primary mini" type="button" onclick="createBookingModal(${x.id})">Booking</button>`
+    ? isOpenPoolSales
+      ? `<button class="btn" type="button" onclick="$('#modal').close()">Tutup</button><button class="btn primary mini" type="button" onclick="claimLead(${x.id});$('#modal').close()">Ambil Customer</button>`
+      : `${isAdmin || isSuperadmin ? `<button class="btn danger mini" type="button" onclick="removeLead(${x.id})">Hapus</button>` : ""}${isAdmin || isSuperadmin ? `<button class="btn mini" type="button" onclick="ownershipModal(${x.id})">Lock</button>` : ""}<button class="btn mini" type="button" onclick="appointmentModal(${x.id})">Jadwal</button><button class="btn mini" type="button" onclick="followupModal(${x.id})">Follow-up</button><button class="btn primary mini" type="button" onclick="createBookingModal(${x.id})">Booking</button>`
     : `<button class="btn" type="button" onclick="$('#modal').close()">Tutup</button>`;
 
   popup(x.name, headerInfo + bookList + logHtml, "lg", footBtns);
@@ -229,7 +232,15 @@ function ownershipModal(leadId) {
   form(
     `Kelola Lock · ${x.name}`,
     ctx +
-      sel("Tindakan", "action", `<option value="transfer">Pindahkan ke Sales lain</option><option value="unlock">Buka lock (bebas diambil Sales)</option>`, 'onchange="toggleTransferPic(this.value)"', "wide") +
+      sel(
+        "Tindakan",
+        "action",
+        x.is_locked
+          ? `<option value="transfer">Pindahkan ke Sales lain</option><option value="unlock">Buka lock (bebas diambil Sales)</option>`
+          : `<option value="transfer">Kunci / Tetapkan ke Sales</option>`,
+        'onchange="toggleTransferPic(this.value)"',
+        "wide",
+      ) +
       `<div id="transferPicWrap" class="wide">${sel("Sales Tujuan", "pic_index", picOpts(x.pic))}</div>` +
       area("Alasan (wajib tercatat di audit)", "reason", "required"),
     async (v) => {

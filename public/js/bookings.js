@@ -147,32 +147,51 @@ function bookingDetailModal(bookingId) {
     : calcCommission(b.price);
 
   const apprs = b.approvals || [];
+  const latestByStage = (no) => apprs.filter((a) => Number(a.stage_no) === no).slice(-1)[0] || null;
   const stepRows = [
-    { no: 0, title: "Submit", rec: apprs.find((a) => Number(a.stage_no) === 0) },
-    { no: 1, title: "GM · Tahap 1", rec: apprs.find((a) => Number(a.stage_no) === 1) },
-    { no: 2, title: "CMO · Tahap 2", rec: apprs.find((a) => Number(a.stage_no) === 2) },
-    { no: 3, title: "Management · Tahap 3", rec: apprs.find((a) => Number(a.stage_no) === 3) },
+    { no: 0, title: "Submit", rec: latestByStage(0) },
+    { no: 1, title: "GM · Tahap 1", rec: latestByStage(1) },
+    { no: 2, title: "CMO · Tahap 2", rec: latestByStage(2) },
+    { no: 3, title: "Management · Tahap 3", rec: latestByStage(3) },
   ];
+  const decisionLabel = (dec) => {
+    const k = String(dec || "").toLowerCase();
+    if (k === "rejected") return "Ditolak";
+    if (k === "approved") return "Disetujui";
+    if (k === "submitted") return "Diajukan";
+    return dec || "—";
+  };
+  const rejectedAtRow = stepRows.find((r) => String(r.rec?.decision || "").toLowerCase() === "rejected");
+  const isBookingRejected = String(b.approval_status || "").toLowerCase() === "rejected" || Boolean(rejectedAtRow);
 
   const stepperHtml = `<div class="stepper">${stepRows.map((st) => {
-    const done = Boolean(st.rec && st.rec.decision !== "Rejected");
-    const rej = Boolean(st.rec && st.rec.decision === "Rejected");
-    const active = b.approval_status === "Pending" && Number(b.approval_stage) === st.no;
+    const decKey = String(st.rec?.decision || "").toLowerCase();
+    const rej = decKey === "rejected";
+    const done = Boolean(st.rec && !rej);
+    const active = !isBookingRejected && b.approval_status === "Pending" && Number(b.approval_stage) === st.no;
+    const stopped = isBookingRejected && !st.rec;
     const dotCls = rej ? "rej" : done ? "done" : active ? "active" : "";
     const meta = st.rec
       ? `${esc(st.rec.approver_name)} · ${esc(String(st.rec.decided_at || "").slice(0, 16))}${st.rec.note ? ` · “${esc(st.rec.note)}”` : ""}`
-      : active ? `Sedang ditinjau · ${waitH} jam` : "Menunggu tahap sebelumnya";
-    return `<div class="step-row"><span class="step-dot ${dotCls}"></span><div><b>${esc(st.title)} ${st.rec ? tag(st.rec.decision, rej ? "red" : "mint") : active ? tag("Ditinjau", "gold") : ""}</b><small>${meta}</small></div></div>`;
+      : active ? `Sedang ditinjau · ${waitH} jam`
+      : stopped ? "Dihentikan (pengajuan ditolak)"
+      : "Menunggu tahap sebelumnya";
+    const badgeHtml = st.rec
+      ? tag(decisionLabel(st.rec.decision), rej ? "red" : "mint")
+      : active ? tag("Ditinjau", "gold")
+      : "";
+    return `<div class="step-row"><span class="step-dot ${dotCls}"></span><div><b>${esc(st.title)} ${badgeHtml}</b><small>${meta}</small></div></div>`;
   }).join("")}</div>`;
 
-  const canDecide = b.approval_status === "Pending" && (isSuperadmin || (isApprover && Number(approverStage) === Number(b.approval_stage)));
-  const canEditDeal = isAdmin || isSuperadmin;
+  const canDecide = !isBookingRejected && b.approval_status === "Pending" && (isSuperadmin || (isApprover && Number(approverStage) === Number(b.approval_stage)));
+  const canEditDeal = !isBookingRejected && (isAdmin || isSuperadmin);
 
-  const topBanner = b.approval_status === "Pending"
+  const statusText = b.approval_status === "Rejected" ? "Ditolak" : b.approval_status === "Cancelled" ? "Batal" : b.approval_status;
+  const topBanner = !isBookingRejected && b.approval_status === "Pending"
     ? `<div class="${waitH >= slaH ? "inline-alert error" : "note"}" style="margin-bottom:14px">Menunggu <b>${esc(approverLabels[b.approval_stage] || "Approver")} (Tahap ${b.approval_stage}/3)</b> · ${waitH} jam.</div>`
-    : b.approval_status === "Won"
+    : !isBookingRejected && b.approval_status === "Won"
       ? `<div class="inline-alert" style="margin-bottom:14px"><span><b>WON</b> · Komisi: Closing ${money(comm.closingFee)} + Bonus ${money(comm.wonBonus)} = <b>${money(comm.total)}</b></span></div>`
-      : `<div class="inline-alert error" style="margin-bottom:14px"><span>Status: <b>${esc(b.approval_status)}</b> · Unit ${esc(b.unit_code)} kembali Available.</span></div>`;
+      : `<div class="inline-alert error" style="margin-bottom:14px"><span>Status: <b>${esc(statusText)}</b> · Unit ${esc(b.unit_code)} kembali Available.</span></div>`;
 
   const info = `<div class="info-grid" style="margin-bottom:14px">
     <div class="info-item"><small>Unit &amp; Kode</small><b>${esc(b.unit_code)} · ${esc(b.booking_code)}</b></div>
@@ -199,7 +218,11 @@ function decideBookingModal(bookingId) {
   const stageName = approverLabels[b.approval_stage] || `Tahap ${b.approval_stage}`;
 
   const prevHtml = prevApprs.length
-    ? prevApprs.map((a) => `<div class="note" style="margin-bottom:8px">Tahap ${a.stage_no} · <b>${esc(a.stage_label)} ${esc(a.decision)}</b> (${esc(a.approver_name)}) · “${esc(a.note || "-")}”</div>`).join("")
+    ? prevApprs.map((a) => {
+      const isRej = String(a.decision || "").toLowerCase() === "rejected";
+      const dLabel = isRej ? "Ditolak" : "Disetujui";
+      return `<div class="${isRej ? "inline-alert error" : "note"}" style="margin-bottom:8px">Tahap ${a.stage_no} · <b>${esc(a.stage_label)} ${dLabel}</b> (${esc(a.approver_name)}) · “${esc(a.note || "-")}”</div>`;
+    }).join("")
     : '<div class="note" style="margin-bottom:12px">Pengajuan baru dari Sales · belum ada catatan tahap sebelumnya.</div>';
 
   const fuCount = (ld?.logs || []).length;
