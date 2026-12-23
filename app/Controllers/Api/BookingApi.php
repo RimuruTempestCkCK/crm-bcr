@@ -344,8 +344,19 @@ class BookingApi extends BaseApiController
         if (! $booking) {
             return $this->jsonError('Booking tidak ditemukan.', 404);
         }
-        if (strtolower((string) ($booking['approval_status'] ?? '')) === 'rejected') {
-            return $this->jsonError('Booking yang sudah ditolak tidak dapat diubah status deal-nya.');
+        $apprStatus = strtolower((string) ($booking['approval_status'] ?? ''));
+        $curStage   = (string) ($booking['deal_stage'] ?? '');
+        if ($apprStatus === 'rejected') {
+            return $this->jsonError('Booking yang sudah ditolak tidak dapat diedit lagi.');
+        }
+        if ($apprStatus === 'cancelled') {
+            return $this->jsonError('Booking yang sudah dibatalkan tidak dapat diedit lagi.');
+        }
+        if ($apprStatus === 'pending') {
+            return $this->jsonError('Booking masih Pending Approval. Gunakan alur Approve/Reject.');
+        }
+        if ($apprStatus === 'won' && in_array($curStage, ['Sold', 'Handover'], true)) {
+            return $this->jsonError('Booking yang sudah Sold atau BAST tidak dapat diedit lagi.');
         }
 
         $in      = $this->input();
@@ -388,6 +399,30 @@ class BookingApi extends BaseApiController
 
         if ($update !== []) {
             $bookModel->update($id, $update);
+            // Sinkronkan pembayaran / tahap transaksi ke tabel leads
+            $leadModel = new LeadModel();
+            $leadRow   = $leadModel->find((int) $booking['lead_id']);
+            if ($leadRow) {
+                $leadUp = [];
+                if (isset($update['paid_amount'])) {
+                    $leadUp['paid'] = max((int) $leadRow['paid'], (int) $update['paid_amount']);
+                }
+                if (isset($update['deal_stage'])) {
+                    if ($update['deal_stage'] === 'Sold') {
+                        $leadUp['stage']     = max((int) $leadRow['stage'], 7);
+                        $leadUp['sold_date'] = $leadRow['sold_date'] ?: date('Y-m-d');
+                    } elseif ($update['deal_stage'] === 'Handover') {
+                        $leadUp['stage']         = 8;
+                        $leadUp['handover_date'] = $leadRow['handover_date'] ?: date('Y-m-d');
+                    } elseif ($update['deal_stage'] === 'Cancelled') {
+                        $leadUp['stage']       = 10;
+                        $leadUp['cancel_date'] = date('Y-m-d');
+                    }
+                }
+                if ($leadUp !== []) {
+                    $leadModel->update((int) $leadRow['id'], $leadUp);
+                }
+            }
         }
 
         $fresh = $bookModel->find($id);

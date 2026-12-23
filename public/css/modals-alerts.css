@@ -71,20 +71,25 @@
   font-size: 0.76rem;
 }
 .unit.st-avail {
-  border-left-color: #13805e;
+  border-color: #cde3da;
+  border-left: 3.5px solid #13805e;
+  background: #f8fcfa;
 }
 .unit.st-pend {
-  border-left-color: #cf9224;
-  background: #fffdf8;
+  border-color: #f0d7a3;
+  border-left: 3.5px solid #cf9224;
+  background: #fff8eb;
 }
 .unit.st-book {
-  border-left-color: #3865ad;
-  background: #f9fbff;
+  border-color: #c5d7f5;
+  border-left: 3.5px solid #2e5fa8;
+  background: #eff5ff;
 }
 .unit.st-sold {
-  border-left-color: #96a5a1;
-  background: #f3f6f5;
-  color: #6b7d79;
+  border-color: #d6e0dd;
+  border-left: 3.5px solid #7f918c;
+  background: #edf2f0;
+  color: #5f716d;
 }
 .flex {
   flex-wrap: wrap;

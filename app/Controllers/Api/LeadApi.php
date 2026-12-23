@@ -452,6 +452,13 @@ class LeadApi extends BaseApiController
         if (! $lead) {
             return $this->jsonError('Prospek tidak ditemukan.', 404);
         }
+        $hasActiveBooking = (new \App\Models\BookingModel())
+            ->where('lead_id', $id)
+            ->whereIn('approval_status', ['Pending', 'Won'])
+            ->first();
+        if ($hasActiveBooking || in_array((int) ($lead['stage'] ?? 0), [6, 7, 8], true)) {
+            return $this->jsonError('Customer yang sudah memiliki booking/transaksi aktif atau Sold tidak dapat dihapus.');
+        }
         $freed = null;
         if (! empty($lead['unit_code']) && in_array((int) $lead['stage'], [6, 7, 8], true)) {
             $freed = (string) $lead['unit_code'];

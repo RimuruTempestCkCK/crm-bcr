@@ -6,7 +6,8 @@ const keys = ["c", "visit", "b", "sold"],
     a.map((n, i) => [x + (w * i) / Math.max(a.length - 1, 1), y + h - (n * h) / max]);
 
 function path(pts) {
-  return pts.map(([x, y], i) => (i ? `C${(x + pts[i - 1][0]) / 2},${pts[i - 1][1]} ${(x + pts[i - 1][0]) / 2},${y} ${x},${y}` : `M${x},${y}`)).join(" ");
+  if (pts.length < 2) return pts.map(([x, y]) => `M${x},${y}`).join(" ");
+  return pts.map(([x, y], i) => (i ? `L${x},${y}` : `M${x},${y}`)).join(" ");
 }
 
 function kpis() {

@@ -20,7 +20,7 @@ function paginate(arr, perPage, cur, onPageFn) {
   const safePage = Math.max(1, Math.min(cur, pagesCount));
   const start = (safePage - 1) * perPage;
   const slice = arr.slice(start, start + perPage);
-  if (!total) return { slice, html: "" };
+  if (!total || pagesCount <= 1) return { slice, html: "" };
   const from = start + 1,
     to = Math.min(start + perPage, total),
     nums = [];

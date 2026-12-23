@@ -62,6 +62,19 @@ class UnitApi extends BaseApiController
             return $this->jsonError('Unit tidak ditemukan.', 404);
         }
 
+        $soldLead = (new LeadModel())
+            ->where('unit_code', $unit['code'])
+            ->whereIn('stage', [7, 8])
+            ->first();
+        $soldBook = (new BookingModel())
+            ->where('unit_code', $unit['code'])
+            ->where('approval_status', 'Won')
+            ->whereIn('deal_stage', ['Sold', 'Handover'])
+            ->first();
+        if (in_array($unit['status'] ?? '', ['Terjual', 'Serah terima'], true) || $soldLead || $soldBook) {
+            return $this->jsonError('Unit yang sudah Sold tidak dapat diedit lagi.');
+        }
+
         $in   = $this->input();
         $data = array_filter([
             'project_name'  => isset($in['project_name']) && trim((string) $in['project_name']) !== '' ? trim((string) $in['project_name']) : null,
@@ -79,7 +92,19 @@ class UnitApi extends BaseApiController
             ->where('unit_code', $unit['code'])
             ->whereIn('stage', [6, 7, 8])
             ->first();
-        if ($occupied) {
+        $activeBook = (new BookingModel())
+            ->where('unit_code', $unit['code'])
+            ->whereIn('approval_status', ['Pending', 'Won'])
+            ->first();
+        if ($activeBook) {
+            $data['status'] = ($activeBook['approval_status'] ?? '') === 'Pending'
+                ? 'Pending Booking'
+                : match ($activeBook['deal_stage'] ?? 'Booked') {
+                    'Sold'     => 'Terjual',
+                    'Handover' => 'Serah terima',
+                    default    => 'Booking',
+                };
+        } elseif ($occupied) {
             $data['status'] = match ((int) $occupied['stage']) {
                 6       => 'Booking',
                 7       => 'Terjual',

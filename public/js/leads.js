@@ -170,11 +170,12 @@ function detail(id, uid = "") {
     })
     .join("")}</div></div>`;
 
+  const hasActiveOrSoldBook = cBookings.some((b) => ["Pending", "Won"].includes(b.approval_status)) || (x.s >= 6 && x.s <= 8);
   const isOpenPoolSales = !x.is_locked && isSales;
   const footBtns = canAct
     ? isOpenPoolSales
       ? `<button class="btn" type="button" onclick="$('#modal').close()">Tutup</button><button class="btn primary mini" type="button" onclick="claimLead(${x.id});$('#modal').close()">Ambil Customer</button>`
-      : `${isAdmin || isSuperadmin ? `<button class="btn danger mini" type="button" onclick="removeLead(${x.id})">Hapus</button>` : ""}${isAdmin || isSuperadmin ? `<button class="btn mini" type="button" onclick="ownershipModal(${x.id})">Lock</button>` : ""}<button class="btn mini" type="button" onclick="appointmentModal(${x.id})">Jadwal</button><button class="btn mini" type="button" onclick="followupModal(${x.id})">Follow-up</button><button class="btn primary mini" type="button" onclick="createBookingModal(${x.id})">Booking</button>`
+      : `${(isAdmin || isSuperadmin) && !hasActiveOrSoldBook ? `<button class="btn danger mini" type="button" onclick="removeLead(${x.id})">Hapus</button>` : ""}${isAdmin || isSuperadmin ? `<button class="btn mini" type="button" onclick="ownershipModal(${x.id})">Lock</button>` : ""}<button class="btn mini" type="button" onclick="appointmentModal(${x.id})">Jadwal</button><button class="btn mini" type="button" onclick="followupModal(${x.id})">Follow-up</button><button class="btn primary mini" type="button" onclick="createBookingModal(${x.id})">Booking</button>`
     : `<button class="btn" type="button" onclick="$('#modal').close()">Tutup</button>`;
 
   popup(x.name, headerInfo + bookList + logHtml, "lg", footBtns);

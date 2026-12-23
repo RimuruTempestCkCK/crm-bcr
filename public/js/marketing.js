@@ -12,7 +12,7 @@ function campaign() {
       b = count("b", a),
       sold = count("sold", a);
     return [
-      s,
+      i === 0 ? "Meta Ads" : i === 1 ? "TikTok Ads" : s,
       ads[i],
       cost,
       n,

@@ -183,8 +183,12 @@ function bookingDetailModal(bookingId) {
     return `<div class="step-row"><span class="step-dot ${dotCls}"></span><div><b>${esc(st.title)} ${badgeHtml}</b><small>${meta}</small></div></div>`;
   }).join("")}</div>`;
 
+  const isBookingFinal =
+    isBookingRejected ||
+    b.approval_status === "Cancelled" ||
+    (b.approval_status === "Won" && ["Sold", "Handover"].includes(b.deal_stage));
   const canDecide = !isBookingRejected && b.approval_status === "Pending" && (isSuperadmin || (isApprover && Number(approverStage) === Number(b.approval_stage)));
-  const canEditDeal = !isBookingRejected && (isAdmin || isSuperadmin);
+  const canEditDeal = !isBookingFinal && b.approval_status === "Won" && b.deal_stage === "Booked" && (isAdmin || isSuperadmin);
 
   const statusText = b.approval_status === "Rejected" ? "Ditolak" : b.approval_status === "Cancelled" ? "Batal" : b.approval_status;
   const topBanner = !isBookingRejected && b.approval_status === "Pending"
@@ -274,6 +278,10 @@ async function submitDecision(bookingId, decision) {
 function adminEditBookingModal(bookingId) {
   const b = (db.bookings || []).find((x) => Number(x.id) === Number(bookingId));
   if (!b) return;
+  if (b.approval_status !== "Won" || b.deal_stage !== "Booked") {
+    toast("Booking ini sudah final atau masih Pending sehingga tidak dapat diedit.", true);
+    return;
+  }
   const loanSteps = ["", "Pemberkasan", "Diajukan", "Analisis", "SP3K", "Ditolak", "Akad"];
   form(
     `Edit Deal · ${b.booking_code}`,

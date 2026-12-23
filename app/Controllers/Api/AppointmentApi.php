@@ -50,6 +50,9 @@ class AppointmentApi extends BaseApiController
         if ($leadId <= 0 || ! $date) {
             return $this->jsonError('Pilih customer dan tanggal appointment.');
         }
+        if ($date < date('Y-m-d')) {
+            return $this->jsonError('Tanggal jadwal tidak boleh di masa lalu.');
+        }
 
         $leadModel = new LeadModel();
         $lead      = $leadModel->find($leadId);
@@ -115,6 +118,9 @@ class AppointmentApi extends BaseApiController
         $appt  = $model->find($id);
         if (! $appt) {
             return $this->jsonError('Appointment tidak ditemukan.', 404);
+        }
+        if (($appt['visit_status'] ?? 'Scheduled') !== 'Scheduled') {
+            return $this->jsonError('Jadwal ini sudah selesai dikonfirmasi dan tidak dapat diubah lagi.');
         }
 
         $leadModel = new LeadModel();

@@ -95,10 +95,11 @@ function unitAction(id, code) {
     extra = `<p class="note">Unit berstatus <b>${esc(unitLabels[s])}</b> dan tidak tersedia untuk booking baru.</p>`;
   }
 
+  const isLockedSold = s >= 3;
   const footBtns =
     (canEditUnit && !bk && s === 0 ? `<button class="btn danger mini" type="button" onclick="deleteUnit(${u ? u.id : id},'${esc(code)}')">Hapus</button>` : "") +
     `<button class="btn mini" type="button" onclick="$('#modal').close()">Tutup</button>` +
-    (canEditUnit ? `<button class="btn mini" type="button" onclick="unitForm(${u ? u.id : id})">Edit</button>` : "") +
+    (canEditUnit && !isLockedSold ? `<button class="btn mini" type="button" onclick="unitForm(${u ? u.id : id})">Edit</button>` : "") +
     (!bk && s === 0 && canBook ? `<button class="btn primary mini" type="button" onclick="createBookingModal(null,'${esc(code)}')">Booking</button>` : "");
 
   popup(`Unit ${code}`, infoHtml + extra, "md", footBtns);
@@ -106,6 +107,10 @@ function unitAction(id, code) {
 
 function unitForm(id = null) {
   const u = id ? db.unitList.find((x) => Number(x.id) === Number(id)) : null;
+  if (u && unitStageOf(u) >= 3) {
+    toast("Unit yang sudah Sold tidak dapat diedit lagi.", true);
+    return;
+  }
   const defPrice = db.settings?.default_unit_base_price_rp || 1215000000;
   form(
     u ? `Edit Unit ${u.code}` : "Tambah Unit",
