@@ -6,92 +6,72 @@ use CodeIgniter\Router\RouteCollection;
  * @var RouteCollection $routes
  */
 
-// Authentication Routes
+// Authentication Routes (Username + Password)
 $routes->get('login', 'Auth::login');
 $routes->post('login', 'Auth::attempt');
 $routes->get('logout', 'Auth::logout');
 
-// Protected CRM Routes
+// Protected Application Routes
 $routes->group('', ['filter' => 'auth'], static function (RouteCollection $routes) {
+    // Legacy/unprefixed routes (AuthFilter redirects to /{role}/{page})
     $routes->get('/', 'Dashboard::index');
     $routes->get('dashboard', 'Dashboard::index');
-    $routes->get('prospek', 'Prospek::index');
-    $routes->get('agenda', 'Agenda::index');
+    $routes->get('pengajuan', 'Pengajuan::index');
     $routes->get('stok-unit', 'StokUnit::index');
-    $routes->get('transaksi', 'Transaksi::index');
-    $routes->get('marketing', 'Marketing::index');
-    $routes->get('laporan', 'Laporan::index');
-    $routes->get('users', 'Users::index');
-    $routes->get('sales-team', 'SalesTeam::index');
-    $routes->get('approvals', 'Approvals::index');
-    $routes->get('pengaturan', 'Pengaturan::index');
+    $routes->get('ganti-password', 'GantiPassword::index');
+    $routes->addRedirect('users', 'admin/users', 302);
+    $routes->addRedirect('rekap-penjualan', 'admin/rekap-penjualan', 302);
 
-    // CRM CRUD API Routes
+    // Role-prefixed routes: /admin/*, /sales/*, /sm/*, /gm/*, /dm/*
+    foreach (['admin', 'sales', 'sm', 'gm', 'dm'] as $prefix) {
+        $routes->group($prefix, static function (RouteCollection $routes) use ($prefix) {
+            $routes->get('/', 'Dashboard::index');
+            $routes->get('dashboard', 'Dashboard::index');
+            $routes->get('pengajuan', 'Pengajuan::index');
+            $routes->get('stok-unit', 'StokUnit::index');
+            $routes->get('ganti-password', 'GantiPassword::index');
+            $routes->get('logs', 'Logs::index');
+
+            if ($prefix === 'admin') {
+                $routes->get('users', 'Users::index');
+                $routes->get('rekap-penjualan', 'RekapPenjualan::index');
+            }
+        });
+    }
+
+    // JSON API Routes
     $routes->group('api', static function (RouteCollection $routes) {
-        $routes->get('bootstrap', 'Api\CrmApi::bootstrap');
+        // Dashboard summary
+        $routes->get('dashboard', 'Api\DashboardApi::summary');
 
-        // Leads (Customer, Lead Lock, Follow-up, Legacy Stage)
-        $routes->get('leads', 'Api\LeadApi::listLeads');
-        $routes->get('leads/check-phone', 'Api\LeadApi::checkPhone');
-        $routes->post('leads', 'Api\LeadApi::createLead');
-        $routes->post('leads/(:num)/followup', 'Api\LeadApi::addFollowup/$1');
-        $routes->post('leads/(:num)/ownership', 'Api\LeadApi::manageOwnership/$1');
-        $routes->put('leads/(:num)', 'Api\LeadApi::updateLead/$1');
-        $routes->post('leads/(:num)', 'Api\LeadApi::updateLead/$1');
-        $routes->delete('leads/(:num)', 'Api\LeadApi::deleteLead/$1');
+        // Pengajuan & Approval Berjenjang (Sales -> Admin -> SM -> GM -> DM)
+        $routes->get('submissions', 'Api\SubmissionApi::index');
+        $routes->get('submissions/rekap', 'Api\SubmissionApi::rekap');
+        $routes->post('submissions/rekap/(:num)/payment', 'Api\SubmissionApi::saveRekapPayment/$1');
+        $routes->get('submissions/export', 'Api\SubmissionApi::exportExcel');
+        $routes->get('submissions/(:num)', 'Api\SubmissionApi::show/$1');
+        $routes->post('submissions', 'Api\SubmissionApi::create');
+        $routes->post('submissions/(:num)/decide', 'Api\SubmissionApi::decide/$1');
 
-        // Appointments & Confirm Visit
-        $routes->get('appointments', 'Api\AppointmentApi::listAppointments');
-        $routes->post('appointments', 'Api\AppointmentApi::createAppointment');
-        $routes->post('appointments/(:num)/confirm', 'Api\AppointmentApi::confirmVisit/$1');
+        // Master Stok Rumah (CRUD khusus Admin, read-only semua role)
+        $routes->get('units', 'Api\UnitApi::index');
+        $routes->post('units', 'Api\UnitApi::create');
+        $routes->put('units/(:num)', 'Api\UnitApi::update/$1');
+        $routes->post('units/(:num)', 'Api\UnitApi::update/$1');
+        $routes->delete('units/(:num)', 'Api\UnitApi::delete/$1');
 
-        // Multi-Unit Bookings & 3-Stage Approval
-        $routes->get('bookings', 'Api\BookingApi::listBookings');
-        $routes->post('bookings', 'Api\BookingApi::createBooking');
-        $routes->post('bookings/(:num)/decide', 'Api\BookingApi::decideApproval/$1');
-        $routes->put('bookings/(:num)', 'Api\BookingApi::updateBookingDeal/$1');
-        $routes->post('bookings/(:num)', 'Api\BookingApi::updateBookingDeal/$1');
+        // Kelola Data User (khusus Admin, termasuk lihat password)
+        $routes->get('users', 'Api\UserApi::index');
+        $routes->get('users/(:num)/password', 'Api\UserApi::revealPassword/$1');
+        $routes->post('users', 'Api\UserApi::create');
+        $routes->put('users/(:num)', 'Api\UserApi::update/$1');
+        $routes->post('users/(:num)', 'Api\UserApi::update/$1');
+        $routes->delete('users/(:num)', 'Api\UserApi::delete/$1');
 
-        // Units (Master Stok Unit)
-        $routes->get('units', 'Api\UnitApi::listUnits');
-        $routes->post('units', 'Api\UnitApi::createUnit');
-        $routes->put('units/(:num)', 'Api\UnitApi::updateUnit/$1');
-        $routes->delete('units/(:num)', 'Api\UnitApi::deleteUnit/$1');
+        // Ganti Password Mandiri (semua role)
+        $routes->post('profile/password', 'Api\ProfileApi::changePassword');
 
-        // Ad Spends (Biaya Iklan)
-        $routes->get('ad-spends', 'Api\MarketingApi::listAdSpends');
-        $routes->post('ad-spends', 'Api\MarketingApi::saveAdSpend');
-        $routes->delete('ad-spends/(:num)', 'Api\MarketingApi::deleteAdSpend/$1');
-
-        // Marketing Contents (Konten ASTA)
-        $routes->get('contents', 'Api\MarketingApi::listContents');
-        $routes->post('contents', 'Api\MarketingApi::createContent');
-        $routes->put('contents/(:num)', 'Api\MarketingApi::updateContent/$1');
-        $routes->post('contents/(:num)', 'Api\MarketingApi::updateContent/$1');
-        $routes->delete('contents/(:num)', 'Api\MarketingApi::deleteContent/$1');
-
-        // Sales Targets (Target Penjualan)
-        $routes->get('targets', 'Api\TeamUserApi::listTargets');
-        $routes->post('targets', 'Api\TeamUserApi::saveTargets');
-        $routes->put('targets', 'Api\TeamUserApi::saveTargets');
-
-        // Users & Roles
-        $routes->get('users', 'Api\TeamUserApi::listUsers');
-        $routes->post('users', 'Api\TeamUserApi::createUser');
-        $routes->put('users/(:num)', 'Api\TeamUserApi::updateUser/$1');
-        $routes->post('users/(:num)', 'Api\TeamUserApi::updateUser/$1');
-        $routes->delete('users/(:num)', 'Api\TeamUserApi::deleteUser/$1');
-
-        // Sales Team CRUD
-        $routes->get('sales', 'Api\TeamUserApi::listSales');
-        $routes->post('sales', 'Api\TeamUserApi::createSale');
-        $routes->put('sales/(:num)', 'Api\TeamUserApi::updateSale/$1');
-        $routes->post('sales/(:num)', 'Api\TeamUserApi::updateSale/$1');
-        $routes->delete('sales/(:num)', 'Api\TeamUserApi::deleteSale/$1');
-
-        // Configurable Tariffs & Formulas
-        $routes->get('settings', 'Api\SettingsApi::getSettings');
-        $routes->put('settings', 'Api\SettingsApi::saveSettings');
-        $routes->post('settings', 'Api\SettingsApi::saveSettings');
+        // Log Sistem (khusus username: andre)
+        $routes->get('logs', 'Api\LogApi::index');
     });
 });

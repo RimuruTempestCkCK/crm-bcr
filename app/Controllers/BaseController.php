@@ -2,6 +2,7 @@
 
 namespace App\Controllers;
 
+use App\Libraries\Workflow;
 use CodeIgniter\Controller;
 use CodeIgniter\HTTP\CLIRequest;
 use CodeIgniter\HTTP\IncomingRequest;
@@ -26,12 +27,24 @@ abstract class BaseController extends Controller
         parent::initController($request, $response, $logger);
     }
 
+    protected function roleFolder(): string
+    {
+        return match (Workflow::normalizeRole((string) session()->get('user_role'))) {
+            Workflow::ROLE_ADMIN => 'admin',
+            Workflow::ROLE_SALES => 'sales',
+            Workflow::ROLE_SM    => 'sm',
+            Workflow::ROLE_GM    => 'gm',
+            Workflow::ROLE_DM    => 'dm',
+            default              => 'sales',
+        };
+    }
+
     protected function requirePageRoles(array $allowedRoles): ?ResponseInterface
     {
-        $role = strtolower(trim((string) session()->get('user_role')));
-        $norm = array_map('strtolower', $allowedRoles);
+        $role = Workflow::normalizeRole((string) session()->get('user_role'));
+        $norm = array_map(static fn (string $r): string => Workflow::normalizeRole($r), $allowedRoles);
         if (! in_array($role, $norm, true)) {
-            return redirect()->to('/dashboard')->with('error', 'Anda tidak memiliki akses ke halaman tersebut.');
+            return redirect()->to('/' . $this->roleFolder() . '/dashboard')->with('error', 'Anda tidak memiliki akses ke halaman tersebut.');
         }
 
         return null;

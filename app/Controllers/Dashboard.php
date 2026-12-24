@@ -6,9 +6,9 @@ class Dashboard extends BaseController
 {
     public function index(): string
     {
-        return view('crm/dashboard', [
-            'title'  => 'BCR | Dashboard - CRM & Penjualan',
-            'pageId' => 0,
+        return view('roles/' . $this->roleFolder() . '/dashboard', [
+            'title'  => 'Dashboard | Bumi Citra Regency',
+            'active' => 'dashboard',
         ]);
     }
 }

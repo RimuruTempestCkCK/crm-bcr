@@ -18,3 +18,9 @@ Thumbs.db
 /spark
 /deploy_cpanel_bcr.zip
 docs/
+templete/
+writable/secrets/
+*.pdf
+*.xlsx
+~$*
+*.md

@@ -3,6 +3,7 @@
 namespace App\Filters;
 
 use App\Libraries\SchemaEnsurer;
+use App\Libraries\Workflow;
 use CodeIgniter\Filters\FilterInterface;
 use CodeIgniter\HTTP\RequestInterface;
 use CodeIgniter\HTTP\ResponseInterface;
@@ -12,18 +13,6 @@ use Throwable;
 
 class AuthFilter implements FilterInterface
 {
-    private static function normalizeRole(?string $role): string
-    {
-        return match (strtolower(trim((string) $role))) {
-            'superadmin' => 'Superadmin',
-            'admin'      => 'Admin',
-            'manager'    => 'Manager',
-            'approver'   => 'Approver',
-            'sales'      => 'Sales',
-            default      => '',
-        };
-    }
-
     public function before(RequestInterface $request, $arguments = null)
     {
         $rawPath   = strtolower(trim($request->getPath(), '/'));
@@ -40,14 +29,14 @@ class AuthFilter implements FilterInterface
                 ]);
             }
 
-            return redirect()->to('/login')->with('error', 'Silakan masuk terlebih dahulu untuk mengakses CRM.');
+            return redirect()->to('/login')->with('error', 'Silakan masuk terlebih dahulu untuk mengakses sistem.');
         }
 
         $userId = (int) session()->get('user_id');
         try {
             SchemaEnsurer::ensure();
             $user = Database::connect()->table('users')
-                ->select('id, name, email, role, is_active, manager_id, approver_stage, team_label')
+                ->select('id, name, username, role, is_active')
                 ->where('id', $userId)
                 ->get()
                 ->getRowArray();
@@ -56,7 +45,7 @@ class AuthFilter implements FilterInterface
             $user = null;
         }
 
-        $canonicalRole = self::normalizeRole($user['role'] ?? null);
+        $canonicalRole = Workflow::normalizeRole($user['role'] ?? null);
 
         if (! $user || (int) ($user['is_active'] ?? 0) !== 1 || $canonicalRole === '') {
             session()->destroy();
@@ -70,38 +59,69 @@ class AuthFilter implements FilterInterface
             return redirect()->to('/login')->with('error', 'Akun Anda tidak aktif atau telah dinonaktifkan.');
         }
 
-        $stage = $user['approver_stage'] !== null ? (int) $user['approver_stage'] : null;
         session()->set([
-            'user_name'           => $user['name'],
-            'user_role'           => $canonicalRole,
-            'user_manager_id'     => $user['manager_id'] !== null ? (int) $user['manager_id'] : null,
-            'user_approver_stage' => $stage,
-            'user_team_label'     => $user['team_label'] ?? null,
+            'user_name'     => $user['name'],
+            'user_username' => $user['username'],
+            'user_role'     => $canonicalRole,
         ]);
 
-        if (! $isApiPath && $canonicalRole !== 'Superadmin') {
-            $allowed = match ($canonicalRole) {
-                'Sales', 'Manager' => ['', 'dashboard', 'prospek', 'agenda', 'stok-unit', 'transaksi'],
-                'Approver' => $stage !== null && $stage >= 2
-                    ? ['', 'dashboard', 'approvals', 'stok-unit', 'transaksi', 'marketing', 'laporan', 'pengaturan']
-                    : ['', 'dashboard', 'approvals', 'stok-unit', 'transaksi', 'laporan', 'pengaturan'],
-                'Admin' => ['', 'dashboard', 'prospek', 'agenda', 'stok-unit', 'transaksi', 'marketing', 'laporan', 'users', 'sales-team', 'pengaturan'],
-                default => [''],
-            };
+        if (! $isApiPath) {
+            $isAndre    = strtolower(trim((string) ($user['username'] ?? ''))) === 'andre';
+            $rolePrefix = strtolower($canonicalRole); // admin | sales | sm | gm | dm
+            $rolePages  = $canonicalRole === Workflow::ROLE_ADMIN
+                ? ['dashboard', 'pengajuan', 'stok-unit', 'rekap-penjualan', 'users', 'ganti-password']
+                : ['dashboard', 'pengajuan', 'stok-unit', 'ganti-password'];
+            if ($isAndre) {
+                $rolePages[] = 'logs';
+            }
 
-            $firstSegment = explode('/', $path)[0] ?? '';
-            if (! in_array($firstSegment, $allowed, true)) {
-                $msg = 'Halaman tersebut tidak tersedia untuk peran ' . $canonicalRole . '.';
+            $segments     = $path === '' ? [] : explode('/', $path);
+            $firstSegment = $segments[0] ?? '';
+            $allPrefixes  = ['admin', 'sales', 'sm', 'gm', 'dm'];
+
+            // Redirect unprefixed paths (/, /dashboard, /pengajuan, etc.) to /{role}/{page}
+            if ($firstSegment === '' || in_array($firstSegment, $rolePages, true)) {
+                $targetPage = $firstSegment === '' ? 'dashboard' : $firstSegment;
+
+                return redirect()->to('/' . $rolePrefix . '/' . $targetPage);
+            }
+
+            // Strictly enforce matching role prefix (/admin/* only for Admin, /sales/* only for Sales, etc.)
+            if (in_array($firstSegment, $allPrefixes, true)) {
+                if ($firstSegment !== $rolePrefix) {
+                    $msg = 'Halaman tersebut tidak tersedia untuk peran ' . Workflow::roleLabel($canonicalRole) . '.';
+                    if ($wantsJson) {
+                        return Services::response()->setStatusCode(403)->setJSON(['ok' => false, 'message' => $msg]);
+                    }
+
+                    return redirect()->to('/' . $rolePrefix . '/dashboard')->with('error', $msg);
+                }
+
+                $subPage = $segments[1] ?? 'dashboard';
+                if (! in_array($subPage, $rolePages, true)) {
+                    $msg = 'Halaman tersebut tidak tersedia untuk peran ' . Workflow::roleLabel($canonicalRole) . '.';
+                    if ($wantsJson) {
+                        return Services::response()->setStatusCode(403)->setJSON(['ok' => false, 'message' => $msg]);
+                    }
+
+                    return redirect()->to('/' . $rolePrefix . '/dashboard')->with('error', $msg);
+                }
+            } else {
+                $msg = 'Halaman tersebut tidak tersedia untuk peran ' . Workflow::roleLabel($canonicalRole) . '.';
                 if ($wantsJson) {
                     return Services::response()->setStatusCode(403)->setJSON(['ok' => false, 'message' => $msg]);
                 }
 
-                return redirect()->to('/dashboard')->with('error', $msg);
+                return redirect()->to('/' . $rolePrefix . '/dashboard')->with('error', $msg);
             }
         }
     }
 
     public function after(RequestInterface $request, ResponseInterface $response, $arguments = null)
     {
+        // Prevent browser back-button caching of authenticated/sensitive pages
+        $response->setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0, private');
+        $response->setHeader('Pragma', 'no-cache');
+        $response->setHeader('Expires', '0');
     }
 }

@@ -2,23 +2,24 @@
 
 namespace App\Controllers\Api;
 
-use App\Models\BookingModel;
-use App\Models\LeadModel;
+use App\Libraries\ActivityLogger;
+use App\Libraries\Workflow;
+use App\Models\SubmissionModel;
 use App\Models\UnitModel;
 use CodeIgniter\HTTP\ResponseInterface;
 
 class UnitApi extends BaseApiController
 {
-    public function listUnits(): ResponseInterface
+    public function index(): ResponseInterface
     {
-        $units = $this->computeSyncedUnits();
+        $units = (new UnitModel())->orderBy('code', 'ASC')->findAll();
 
         return $this->jsonOk(['units' => $units]);
     }
 
-    public function createUnit(): ResponseInterface
+    public function create(): ResponseInterface
     {
-        if ($denied = $this->forbidSales('Sales hanya dapat melihat ketersediaan stok unit.')) {
+        if ($denied = $this->requireRoles([Workflow::ROLE_ADMIN], 'Hanya Admin yang dapat menambah master stok rumah.')) {
             return $denied;
         }
 
@@ -33,119 +34,106 @@ class UnitApi extends BaseApiController
             return $this->jsonError('Kode unit ' . $code . ' sudah terdaftar.');
         }
 
-        $defPrice = (int) ($this->getSettingsMap()['default_unit_base_price_rp'] ?? 1215000000);
-        $id       = $unitModel->insert([
+        $status = trim((string) ($in['status'] ?? 'Tersedia'));
+        if (! in_array($status, ['Tersedia', 'Menunggu Approval', 'Terjual'], true)) {
+            $status = 'Tersedia';
+        }
+
+        $id = $unitModel->insert([
             'code'          => $code,
             'project_name'  => trim((string) ($in['project_name'] ?? 'Bumi Citra Regency')) ?: 'Bumi Citra Regency',
             'cluster_name'  => trim((string) ($in['cluster_name'] ?? 'Asoka')) ?: 'Asoka',
-            'block'         => strtoupper(trim((string) ($in['block'] ?? substr($code, 0, 1)))),
-            'unit_type'     => trim((string) ($in['unit_type'] ?? '45/90')),
+            'block'         => strtoupper(trim((string) ($in['block'] ?? substr($code, 0, 1)))) ?: 'A',
+            'unit_type'     => trim((string) ($in['unit_type'] ?? '45/90')) ?: '45/90',
             'land_area'     => max(1, (int) ($in['land_area'] ?? 90)),
             'building_area' => max(1, (int) ($in['building_area'] ?? 45)),
-            'base_price'    => max(0, (int) ($in['base_price'] ?? $defPrice)),
-            'status'        => trim((string) ($in['status'] ?? 'Tersedia')),
+            'base_price'    => max(0, (int) ($in['base_price'] ?? 0)),
+            'status'        => $status,
             'notes'         => trim((string) ($in['notes'] ?? '')),
         ], true);
 
-        return $this->jsonOk(['unit' => $unitModel->find($id)], 201);
+        ActivityLogger::log('UNIT', 'Tambah Unit', "Menambahkan unit {$code} (status: {$status}).", 'INFO');
+
+        return $this->jsonOk([
+            'message' => 'Unit ' . $code . ' berhasil ditambahkan.',
+            'unit'    => $unitModel->find($id),
+        ], 201);
     }
 
-    public function updateUnit(int $id): ResponseInterface
+    public function update(int $id): ResponseInterface
     {
-        if ($denied = $this->forbidSales('Sales hanya dapat melihat ketersediaan stok unit.')) {
+        if ($denied = $this->requireRoles([Workflow::ROLE_ADMIN], 'Hanya Admin yang dapat mengubah master stok rumah.')) {
             return $denied;
         }
 
         $unitModel = new UnitModel();
         $unit      = $unitModel->find($id);
         if (! $unit) {
-            return $this->jsonError('Unit tidak ditemukan.', 404);
+            return $this->jsonError('Unit rumah tidak ditemukan.', 404);
         }
 
-        $soldLead = (new LeadModel())
-            ->where('unit_code', $unit['code'])
-            ->whereIn('stage', [7, 8])
-            ->first();
-        $soldBook = (new BookingModel())
-            ->where('unit_code', $unit['code'])
-            ->where('approval_status', 'Won')
-            ->whereIn('deal_stage', ['Sold', 'Handover'])
-            ->first();
-        if (in_array($unit['status'] ?? '', ['Terjual', 'Serah terima'], true) || $soldLead || $soldBook) {
-            return $this->jsonError('Unit yang sudah Sold tidak dapat diedit lagi.');
+        $in      = $this->input();
+        $newCode = isset($in['code']) && trim((string) $in['code']) !== ''
+            ? strtoupper(trim((string) $in['code']))
+            : (string) $unit['code'];
+
+        if ($newCode !== $unit['code'] && $unitModel->where('code', $newCode)->where('id !=', $id)->first()) {
+            return $this->jsonError('Kode unit ' . $newCode . ' sudah digunakan.');
         }
 
-        $in   = $this->input();
-        $data = array_filter([
-            'project_name'  => isset($in['project_name']) && trim((string) $in['project_name']) !== '' ? trim((string) $in['project_name']) : null,
-            'cluster_name'  => isset($in['cluster_name']) && trim((string) $in['cluster_name']) !== '' ? trim((string) $in['cluster_name']) : null,
-            'block'         => isset($in['block']) && trim((string) $in['block']) !== '' ? strtoupper(trim((string) $in['block'])) : null,
-            'unit_type'     => isset($in['unit_type']) ? trim((string) $in['unit_type']) : null,
-            'land_area'     => isset($in['land_area']) ? max(1, (int) $in['land_area']) : null,
-            'building_area' => isset($in['building_area']) ? max(1, (int) $in['building_area']) : null,
-            'base_price'    => isset($in['base_price']) ? max(0, (int) $in['base_price']) : null,
-            'status'        => isset($in['status']) ? trim((string) $in['status']) : null,
-            'notes'         => isset($in['notes']) ? trim((string) $in['notes']) : null,
-        ], static fn ($v): bool => $v !== null);
-
-        $occupied = (new LeadModel())
-            ->where('unit_code', $unit['code'])
-            ->whereIn('stage', [6, 7, 8])
-            ->first();
-        $activeBook = (new BookingModel())
-            ->where('unit_code', $unit['code'])
-            ->whereIn('approval_status', ['Pending', 'Won'])
-            ->first();
-        if ($activeBook) {
-            $data['status'] = ($activeBook['approval_status'] ?? '') === 'Pending'
-                ? 'Pending Booking'
-                : match ($activeBook['deal_stage'] ?? 'Booked') {
-                    'Sold'     => 'Terjual',
-                    'Handover' => 'Serah terima',
-                    default    => 'Booking',
-                };
-        } elseif ($occupied) {
-            $data['status'] = match ((int) $occupied['stage']) {
-                6       => 'Booking',
-                7       => 'Terjual',
-                8       => 'Serah terima',
-                default => $unit['status'],
-            };
+        $status = isset($in['status']) ? trim((string) $in['status']) : (string) $unit['status'];
+        if (! in_array($status, ['Tersedia', 'Menunggu Approval', 'Terjual'], true)) {
+            $status = (string) $unit['status'];
         }
 
-        if ($data !== []) {
-            $unitModel->update($id, $data);
-        }
+        $data = [
+            'code'          => $newCode,
+            'project_name'  => trim((string) ($in['project_name'] ?? $unit['project_name'])) ?: 'Bumi Citra Regency',
+            'cluster_name'  => trim((string) ($in['cluster_name'] ?? $unit['cluster_name'])) ?: 'Asoka',
+            'block'         => strtoupper(trim((string) ($in['block'] ?? $unit['block']))) ?: 'A',
+            'unit_type'     => trim((string) ($in['unit_type'] ?? $unit['unit_type'])) ?: '45/90',
+            'land_area'     => max(1, (int) ($in['land_area'] ?? $unit['land_area'])),
+            'building_area' => max(1, (int) ($in['building_area'] ?? $unit['building_area'])),
+            'base_price'    => max(0, (int) ($in['base_price'] ?? $unit['base_price'])),
+            'status'        => $status,
+            'notes'         => array_key_exists('notes', $in) ? trim((string) $in['notes']) : (string) ($unit['notes'] ?? ''),
+        ];
 
-        return $this->jsonOk(['unit' => $unitModel->find($id)]);
+        $unitModel->update($id, $data);
+        ActivityLogger::log('UNIT', 'Edit Unit', "Memperbarui unit {$newCode} (status: {$unit['status']} -> {$status}).", 'INFO');
+
+        return $this->jsonOk([
+            'message' => 'Unit ' . $newCode . ' berhasil diperbarui.',
+            'unit'    => $unitModel->find($id),
+        ]);
     }
 
-    public function deleteUnit(int $id): ResponseInterface
+    public function delete(int $id): ResponseInterface
     {
-        if ($denied = $this->forbidSales('Sales hanya dapat melihat ketersediaan stok unit.')) {
+        if ($denied = $this->requireRoles([Workflow::ROLE_ADMIN], 'Hanya Admin yang dapat menghapus master stok rumah.')) {
             return $denied;
         }
 
         $unitModel = new UnitModel();
         $unit      = $unitModel->find($id);
         if (! $unit) {
-            return $this->jsonError('Unit tidak ditemukan.', 404);
+            return $this->jsonError('Unit rumah tidak ditemukan.', 404);
         }
 
-        $occupied = (new LeadModel())
-            ->where('unit_code', $unit['code'])
-            ->whereIn('stage', [6, 7, 8])
+        $activeSub = (new SubmissionModel())
+            ->where('unit_id', $id)
+            ->where('status', 'Pending')
             ->first();
-        $activeBook = (new BookingModel())
-            ->where('unit_code', $unit['code'])
-            ->whereIn('approval_status', ['Pending', 'Won'])
-            ->first();
-        if ($occupied || $activeBook) {
-            return $this->jsonError('Unit sedang terikat pengajuan/transaksi aktif.');
+        if ($activeSub) {
+            return $this->jsonError('Unit ' . $unit['code'] . ' sedang dalam proses pengajuan (' . $activeSub['submission_code'] . ') dan belum bisa dihapus.');
         }
 
         $unitModel->delete($id);
+        ActivityLogger::log('UNIT', 'Hapus Unit', "Menghapus unit {$unit['code']}.", 'WARNING');
 
-        return $this->jsonOk(['deleted_id' => $id]);
+        return $this->jsonOk([
+            'message'    => 'Unit ' . $unit['code'] . ' berhasil dihapus.',
+            'deleted_id' => $id,
+        ]);
     }
 }

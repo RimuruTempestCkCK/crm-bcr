@@ -6,9 +6,9 @@ class StokUnit extends BaseController
 {
     public function index(): string
     {
-        return view('crm/stok_unit', [
-            'title'  => 'BCR | Stok Unit - CRM & Penjualan',
-            'pageId' => 3,
+        return view('roles/' . $this->roleFolder() . '/stok_unit', [
+            'title'  => 'Master Stok Rumah | Bumi Citra Regency',
+            'active' => 'stok-unit',
         ]);
     }
 }

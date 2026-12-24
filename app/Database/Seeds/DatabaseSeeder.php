@@ -10,10 +10,6 @@ class DatabaseSeeder extends Seeder
     {
         $this->call('UserSeeder');
         $this->call('UnitSeeder');
-        $this->call('LeadSeeder');
-        $this->call('LeadLogSeeder');
-        $this->call('AdSpendSeeder');
-        $this->call('MarketingContentSeeder');
-        $this->call('SalesTargetSeeder');
+        $this->call('RekapPenjualanSeeder');
     }
 }
