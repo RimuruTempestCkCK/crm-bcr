@@ -39,7 +39,6 @@
         try {
           var saved = localStorage.getItem('dash26-theme');
           if (saved === 'dark' || saved === 'light') mode = saved;
-          else if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) mode = 'dark';
         } catch (e) {}
         document.documentElement.dataset.theme = mode;
         document.documentElement.dataset.font = 'inter';
