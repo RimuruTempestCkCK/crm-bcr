@@ -47,6 +47,7 @@ $routes->group('', ['filter' => 'auth'], static function (RouteCollection $route
         // Pengajuan & Approval Berjenjang (Sales -> Admin -> SM -> GM -> DM)
         $routes->get('submissions', 'Api\SubmissionApi::index');
         $routes->get('submissions/rekap', 'Api\SubmissionApi::rekap');
+        $routes->get('submissions/rekap/(:num)/schedule', 'Api\SubmissionApi::rekapSchedule/$1');
         $routes->post('submissions/rekap/(:num)/payment', 'Api\SubmissionApi::saveRekapPayment/$1');
         $routes->get('submissions/export', 'Api\SubmissionApi::exportExcel');
         $routes->get('submissions/(:num)', 'Api\SubmissionApi::show/$1');

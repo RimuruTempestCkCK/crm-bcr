@@ -31,6 +31,7 @@ class SchemaEnsurer
             self::ensureSubmissions($db, $forge);
             self::ensureSubmissionApprovals($db, $forge);
             self::ensureSalesRekap($db, $forge);
+            self::ensurePaymentTables($db, $forge);
             self::ensureActivityLogs($db, $forge);
             self::seedDefaults($db);
 
@@ -283,6 +284,62 @@ class SchemaEnsurer
         ]);
         $forge->addKey('id', true);
         $forge->createTable('sales_rekap', true);
+    }
+
+    private static function ensurePaymentTables($db, $forge): void
+    {
+        if (! $db->tableExists('payment_schemes')) {
+            $forge->addField([
+                'id'           => ['type' => 'INT', 'constraint' => 10, 'unsigned' => true, 'auto_increment' => true],
+                'name'         => ['type' => 'VARCHAR', 'constraint' => 160],
+                'scheme_type'  => ['type' => 'VARCHAR', 'constraint' => 30, 'default' => 'installment'],
+                'tenor_months' => ['type' => 'INT', 'constraint' => 10, 'unsigned' => true, 'default' => 0],
+                'is_active'    => ['type' => 'TINYINT', 'constraint' => 1, 'unsigned' => true, 'default' => 1],
+                'created_at'   => ['type' => 'DATETIME', 'null' => true],
+            ]);
+            $forge->addKey('id', true);
+            $forge->createTable('payment_schemes', true);
+        }
+
+        if (! $db->tableExists('sale_contracts')) {
+            $forge->addField([
+                'id'                => ['type' => 'INT', 'constraint' => 10, 'unsigned' => true, 'auto_increment' => true],
+                'legacy_rekap_id'   => ['type' => 'INT', 'constraint' => 10, 'unsigned' => true, 'null' => true],
+                'submission_id'     => ['type' => 'INT', 'constraint' => 10, 'unsigned' => true, 'null' => true],
+                'unit_code'         => ['type' => 'VARCHAR', 'constraint' => 30],
+                'buyer_name'        => ['type' => 'VARCHAR', 'constraint' => 120],
+                'price'             => ['type' => 'BIGINT', 'unsigned' => true, 'default' => 0],
+                'sales_name'        => ['type' => 'VARCHAR', 'constraint' => 120, 'default' => ''],
+                'payment_scheme_id' => ['type' => 'INT', 'constraint' => 10, 'unsigned' => true, 'null' => true],
+                'payment_label'     => ['type' => 'VARCHAR', 'constraint' => 160, 'default' => ''],
+                'periode'           => ['type' => 'VARCHAR', 'constraint' => 40, 'default' => ''],
+                'due_date_note'     => ['type' => 'VARCHAR', 'constraint' => 120, 'null' => true],
+                'created_at'        => ['type' => 'DATETIME', 'null' => true],
+                'updated_at'        => ['type' => 'DATETIME', 'null' => true],
+            ]);
+            $forge->addKey('id', true);
+            $forge->addKey('legacy_rekap_id');
+            $forge->addKey('submission_id');
+            $forge->createTable('sale_contracts', true);
+        }
+
+        if (! $db->tableExists('payment_schedules')) {
+            $forge->addField([
+                'id'          => ['type' => 'INT', 'constraint' => 10, 'unsigned' => true, 'auto_increment' => true],
+                'contract_id' => ['type' => 'INT', 'constraint' => 10, 'unsigned' => true],
+                'period_ym'   => ['type' => 'CHAR', 'constraint' => 7],
+                'amount_due'  => ['type' => 'BIGINT', 'unsigned' => true, 'default' => 0],
+                'amount_paid' => ['type' => 'BIGINT', 'unsigned' => true, 'default' => 0],
+                'status'      => ['type' => 'VARCHAR', 'constraint' => 20, 'default' => 'Belum Bayar'],
+                'note'        => ['type' => 'VARCHAR', 'constraint' => 160, 'null' => true],
+                'updated_by'  => ['type' => 'VARCHAR', 'constraint' => 60, 'null' => true],
+                'created_at'  => ['type' => 'DATETIME', 'null' => true],
+                'updated_at'  => ['type' => 'DATETIME', 'null' => true],
+            ]);
+            $forge->addKey('id', true);
+            $forge->addKey(['contract_id', 'period_ym']);
+            $forge->createTable('payment_schedules', true);
+        }
     }
 
     private static function ensureActivityLogs($db, $forge): void

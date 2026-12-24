@@ -22,7 +22,8 @@
     userPage: 1,
     rekapRows: [],
     rekapMonths: [],
-    rekapYear: new Date().getFullYear(),
+    rekapYear: '2026',
+    rekapMode: 'summary',
     rekapStatus: 'all',
     rekapPage: 1,
     logEntries: [],
@@ -61,8 +62,24 @@
   };
 
   let toastTimer = null;
-  function toast(msg, isErr = false) {
+  function mountToastHost() {
     const el = document.getElementById('toast');
+    if (!el) return null;
+    const openDlg = document.querySelector('dialog[open]');
+    const target = openDlg || document.body;
+    if (el.parentElement !== target) target.appendChild(el);
+    return el;
+  }
+
+  function rescueToast() {
+    const el = document.getElementById('toast');
+    if (el && el.parentElement !== document.body) {
+      document.body.appendChild(el);
+    }
+  }
+
+  function toast(msg, isErr = false) {
+    const el = mountToastHost();
     if (!el) return;
     el.textContent = msg;
     el.className = 'bcr-toast show' + (isErr ? ' err' : '');
@@ -118,6 +135,7 @@
   }
 
   function openModal(title, bodyHtml, footHtml = '') {
+    rescueToast();
     const dlg = document.getElementById('modal');
     dlg.innerHTML = `
       <div class="modal-head">
@@ -133,6 +151,7 @@
   }
 
   function closeModal() {
+    rescueToast();
     const dlg = document.getElementById('modal');
     if (dlg && dlg.open) dlg.close();
   }
@@ -1561,11 +1580,18 @@
   }
 
   // ------------------------------------------------------------------
-  // REKAP DATA PENJUALAN (ADMIN)
+  // REKAP DATA PENJUALAN (ADMIN — Ringkasan + Cash In 12 Bulan + Jadwal Vertikal)
   // ------------------------------------------------------------------
+  function setRekapMode(mode) {
+    state.rekapMode = mode === 'matrix' ? 'matrix' : 'summary';
+    document.getElementById('rk-tab-summary')?.classList.toggle('is-active', state.rekapMode === 'summary');
+    document.getElementById('rk-tab-matrix')?.classList.toggle('is-active', state.rekapMode === 'matrix');
+    renderRekap();
+  }
+
   async function loadRekap() {
     const yearEl = document.getElementById('rekap-year-select');
-    const year = yearEl ? yearEl.value : 'all';
+    const year = yearEl ? yearEl.value : '2026';
     state.rekapYear = year;
     const expBtn = document.getElementById('rekap-export-btn');
     if (expBtn) expBtn.href = `${cfg.baseUrl}/api/submissions/export?year=${encodeURIComponent(year)}`;
@@ -1602,13 +1628,8 @@
     const tfoot = document.getElementById('rekap-tfoot');
     if (!thead || !tbody || !tfoot) return;
 
-    const months = state.rekapMonths || [];
-    const baseCols = ['No.', 'Blok / Unit', 'Nama Pembeli', 'Nilai Jual', 'Sales', 'Cara Bayar', 'Periode', 'Jatuh Tempo'];
-    thead.innerHTML =
-      '<tr>' +
-      baseCols.map((h) => `<th scope="col">${esc(h)}</th>`).join('') +
-      months.map((m) => `<th scope="col" style="text-align:end">${esc(m.label)}</th>`).join('') +
-      '</tr>';
+    const tableEl = thead.closest('table');
+    if (tableEl) tableEl.classList.toggle('is-matrix', state.rekapMode === 'matrix');
 
     const q = (document.getElementById('rekap-search')?.value || '').trim().toLowerCase();
     const list = (state.rekapRows || []).filter((r) => {
@@ -1620,34 +1641,100 @@
       return true;
     });
 
-    const totalCols = baseCols.length + months.length;
+    const sumPriceAll = list.reduce((a, r) => a + Number(r.price || 0), 0);
+    const sumPaidAll = list.reduce((a, r) => a + Number(r.total_paid || 0), 0);
+    const sumRemAll = list.reduce((a, r) => a + Number(r.remaining || 0), 0);
+    const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+    setTxt('rk-cnt-total', String(list.length));
+    setTxt('rk-sum-price', rp(sumPriceAll));
+    setTxt('rk-sum-paid', rp(sumPaidAll));
+    setTxt('rk-sum-rem', rp(sumRemAll));
+
+    const fmtNum = (n) => Number(n || 0).toLocaleString('en-US');
     const pg = paginate(list, state.rekapPage, PAGE_SIZE);
     state.rekapPage = pg.page;
     renderPagination('rekap-pagination', pg, 'setRekapPage');
+    const startNo = (pg.page - 1) * PAGE_SIZE + 1;
 
+    if (state.rekapMode === 'summary') {
+      const cols = ['No.', 'Blok / Unit', 'Nama Pembeli', 'Nilai Jual', 'Cara Bayar', 'Total Terbayar', 'Sisa', 'Progress'];
+      thead.innerHTML = '<tr>' + cols.map((h) => `<th scope="col">${esc(h)}</th>`).join('') + '</tr>';
+
+      if (pg.rows.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="${cols.length}" class="bcr-empty">Belum ada data rekap penjualan.</td></tr>`;
+        tfoot.innerHTML = '';
+        return;
+      }
+
+      tbody.innerHTML = pg.rows
+        .map((r, i) => {
+          const canEdit = r.source === 'contract' && Number(r.id) > 0;
+          const pct = Math.min(100, Math.max(0, Number(r.progress_pct || 0)));
+          const rowClick = canEdit
+            ? `class="bcr-clickable-row" title="Klik untuk lihat & catat jadwal cicilan" onclick="BCR.openRekapSchedule(${r.id})"`
+            : '';
+          return `
+            <tr ${rowClick}>
+              <td>${startNo + i}</td>
+              <td class="cell-name">${esc(r.unit_code)}</td>
+              <td><strong>${esc(r.buyer_name)}</strong><div style="font-size:11.5px;color:var(--t-muted)">Sales: ${esc(r.sales_name || '-')} &middot; ${esc(r.periode || '')}</div></td>
+              <td class="cell-price" style="text-align:end">${esc(fmtNum(r.price))}</td>
+              <td>${esc(r.payment_method)}<div style="font-size:11.5px;color:var(--t-muted)">${esc(r.due_date_note || '')}</div></td>
+              <td class="cell-price bcr-txt-ok" style="text-align:end">${esc(fmtNum(r.total_paid))}</td>
+              <td class="cell-price ${Number(r.remaining) > 0 ? 'bcr-txt-warn' : 'bcr-txt-done'}" style="text-align:end">${esc(fmtNum(r.remaining))}</td>
+              <td>
+                <div class="bcr-prog-wrap">
+                  <div class="bcr-prog-bar"><i style="width:${pct}%"></i></div>
+                  <span class="bcr-prog-val">${pct}%</span>
+                </div>
+              </td>
+            </tr>`;
+        })
+        .join('');
+
+      tfoot.innerHTML = `
+        <tr class="bcr-rekap-total">
+          <td colspan="3">Total (${list.length} kontrak)</td>
+          <td style="text-align:end">${esc(fmtNum(sumPriceAll))}</td>
+          <td></td>
+          <td style="text-align:end">${esc(fmtNum(sumPaidAll))}</td>
+          <td style="text-align:end">${esc(fmtNum(sumRemAll))}</td>
+          <td></td>
+        </tr>`;
+      return;
+    }
+
+    // Matrix mode: max 12 month columns for selected year
+    const months = state.rekapMonths || [];
+    const baseCols = ['No.', 'Blok / Unit', 'Nama Pembeli', 'Nilai Jual', 'Sales', 'Cara Bayar'];
+    thead.innerHTML =
+      '<tr>' +
+      baseCols.map((h) => `<th scope="col">${esc(h)}</th>`).join('') +
+      months.map((m) => `<th scope="col" style="text-align:end">${esc(m.label)}</th>`).join('') +
+      '</tr>';
+
+    const totalCols = baseCols.length + months.length;
     if (pg.rows.length === 0) {
       tbody.innerHTML = `<tr><td colspan="${totalCols}" class="bcr-empty">Belum ada data rekap penjualan.</td></tr>`;
       tfoot.innerHTML = '';
       return;
     }
 
-    const fmtNum = (n) => Number(n || 0).toLocaleString('en-US');
-    const startNo = (pg.page - 1) * PAGE_SIZE + 1;
     tbody.innerHTML = pg.rows
       .map((r, i) => {
-        const canEdit = r.source === 'excel' && Number(r.id) > 0;
+        const canEdit = r.source === 'contract' && Number(r.id) > 0;
         const monthCells = months
           .map((m) => {
             const hasKey = r.cash_in && Object.prototype.hasOwnProperty.call(r.cash_in, m.ym);
             const v = hasKey ? Number(r.cash_in[m.ym] || 0) : null;
             const clickAttr = canEdit
-              ? `class="bcr-rekap-cell" title="Klik untuk catat/ubah pembayaran ${esc(m.label)}" onclick="event.stopPropagation();BCR.openRekapPayment(${r.id}, '${esc(m.ym)}')"`
+              ? `class="bcr-rekap-cell" title="Klik untuk catat/ubah ${esc(m.label)}" onclick="event.stopPropagation();BCR.openRekapSchedule(${r.id}, '${esc(m.ym)}')"`
               : '';
             return `<td style="text-align:end" ${clickAttr}>${hasKey ? esc(fmtNum(v)) : ''}</td>`;
           })
           .join('');
         const rowClick = canEdit
-          ? `class="bcr-clickable-row" onclick="BCR.openRekapPayment(${r.id}, '')"`
+          ? `class="bcr-clickable-row" onclick="BCR.openRekapSchedule(${r.id})"`
           : '';
         return `
           <tr ${rowClick}>
@@ -1657,14 +1744,11 @@
             <td class="cell-price" style="text-align:end">${esc(fmtNum(r.price))}</td>
             <td>${esc(r.sales_name)}</td>
             <td>${esc(r.payment_method)}</td>
-            <td>${esc(r.periode)}</td>
-            <td>${esc(r.due_date_note || '')}</td>
             ${monthCells}
           </tr>`;
       })
       .join('');
 
-    const sumPrice = list.reduce((a, r) => a + Number(r.price || 0), 0);
     const monthTotals = months
       .map((m) => {
         const s = list.reduce((a, r) => a + Number((r.cash_in && r.cash_in[m.ym]) || 0), 0);
@@ -1674,56 +1758,92 @@
     tfoot.innerHTML = `
       <tr class="bcr-rekap-total">
         <td colspan="3">Total (${list.length} data)</td>
-        <td style="text-align:end">${esc(fmtNum(sumPrice))}</td>
-        <td colspan="4"></td>
+        <td style="text-align:end">${esc(fmtNum(sumPriceAll))}</td>
+        <td colspan="2"></td>
         ${monthTotals}
       </tr>`;
   }
 
-  function openRekapPayment(id, defaultYm) {
-    const r = (state.rekapRows || []).find((x) => x.source === 'excel' && Number(x.id) === Number(id));
-    if (!r) return;
-    const months = state.rekapMonths || [];
-    const ymVal = defaultYm || (months[0] ? months[0].ym : '2026-01');
-    const existing = r.cash_in && Object.prototype.hasOwnProperty.call(r.cash_in, ymVal) ? Number(r.cash_in[ymVal] || 0) : '';
+  async function openRekapSchedule(id, focusYm = '') {
+    try {
+      const data = await api(`/api/submissions/rekap/${id}/schedule`);
+      const c = data.contract;
+      const scheds = data.schedules || [];
+      const paidTotal = scheds.reduce((a, s) => a + Number(s.amount_paid || 0), 0);
+      const rem = Math.max(0, Number(c.price || 0) - paidTotal);
+      const defaultYm = focusYm || (scheds[scheds.length - 1]?.period_ym || `${state.rekapYear || '2026'}-01`);
+      const existing = scheds.find((s) => s.period_ym === defaultYm);
 
-    openModal(
-      `Catat Cicilan — ${r.unit_code}`,
-      `
-      <div class="bcr-info-grid">
-        <div class="bcr-info-item"><span>Blok / Unit</span><b>${esc(r.unit_code)}</b></div>
-        <div class="bcr-info-item"><span>Nama Pembeli</span><b>${esc(r.buyer_name)}</b></div>
-        <div class="bcr-info-item"><span>Nilai Jual</span><b>${esc(rp(r.price))}</b></div>
-        <div class="bcr-info-item"><span>Sales</span><b>${esc(r.sales_name || '-')}</b></div>
-        <div class="bcr-info-item" style="grid-column:1 / -1"><span>Cara Bayar</span><b>${esc(r.payment_method || '-')}</b></div>
-      </div>
-      <form id="rekap-pay-form" onsubmit="BCR.submitRekapPayment(event, ${r.id})">
-        <div class="form-grid">
-          <div class="field">
-            <label class="field-label" for="rp_ym">Bulan Cicilan</label>
-            <select id="rp_ym" name="ym" class="select" onchange="BCR.syncRekapPaymentAmount(${r.id})" required>
-              ${months.map((m) => `<option value="${esc(m.ym)}" ${m.ym === ymVal ? 'selected' : ''}>${esc(m.label.replace('Cash In ', ''))}</option>`).join('')}
-            </select>
-          </div>
-          <div class="field">
-            <label class="field-label" for="rp_amount">Nominal Pembayaran (Rp)</label>
-            <input id="rp_amount" name="amount" class="input" type="number" min="0" value="${existing === '' ? '' : existing}" placeholder="Contoh: 5208333" required />
-          </div>
+      const schedRows =
+        scheds.length === 0
+          ? `<tr><td colspan="5" class="bcr-empty">Belum ada pembayaran tercatat.</td></tr>`
+          : scheds
+              .map(
+                (s) => `
+                <tr class="bcr-clickable-row" onclick="BCR.fillScheduleEdit('${esc(s.period_ym)}', ${Number(s.amount_paid || 0)}, '${esc(s.note || '')}')">
+                  <td><span class="bcr-mono">${esc(s.period_ym)}</span></td>
+                  <td style="text-align:end;font-weight:600">${esc(rp(s.amount_paid))}</td>
+                  <td><span class="badge ${Number(s.amount_paid) > 0 ? 'success' : 'warning'} dot">${esc(s.status || 'Lunas')}</span></td>
+                  <td style="font-size:12px;color:var(--t-muted)">${esc(s.note || '-')}</td>
+                  <td style="text-align:end"><button type="button" class="btn btn--ghost btn--sm">Edit</button></td>
+                </tr>`
+              )
+              .join('');
+
+      openModal(
+        `Jadwal Pembayaran — ${c.unit_code}`,
+        `
+        <div class="bcr-info-grid">
+          <div class="bcr-info-item"><span>Blok / Unit</span><b>${esc(c.unit_code)}</b></div>
+          <div class="bcr-info-item"><span>Pembeli</span><b>${esc(c.buyer_name)}</b></div>
+          <div class="bcr-info-item"><span>Nilai Jual</span><b>${esc(rp(c.price))}</b></div>
+          <div class="bcr-info-item"><span>Total Terbayar</span><b class="bcr-txt-ok">${esc(rp(paidTotal))}</b></div>
+          <div class="bcr-info-item"><span>Sisa Piutang</span><b class="${rem > 0 ? 'bcr-txt-warn' : 'bcr-txt-done'}">${esc(rp(rem))}</b></div>
+          <div class="bcr-info-item"><span>Cara Bayar</span><b>${esc(c.payment_label || '-')}</b></div>
         </div>
-        <div style="font-size:12px;color:var(--t-muted);margin-top:8px">Isi <b>0</b> jika ingin mengosongkan pembayaran pada bulan tersebut.</div>
-      </form>`,
-      `
-      <button type="button" class="btn btn--ghost" onclick="BCR.closeModal()">Batal</button>
-      <button type="submit" form="rekap-pay-form" class="btn btn--primary">Simpan Pembayaran</button>`
-    );
+        <form id="rekap-pay-form" onsubmit="BCR.submitRekapPayment(event, ${c.id})" style="padding:14px;border:1px solid var(--border);border-radius:10px;background:var(--bg-hover)">
+          <div style="font-weight:600;font-size:13px;margin-bottom:10px">Catat / Ubah Pembayaran Bulan</div>
+          <div class="form-grid" style="grid-template-columns:1fr 1fr">
+            <div class="field">
+              <label class="field-label" for="rp_ym">Bulan</label>
+              <input id="rp_ym" name="ym" class="input" type="month" value="${esc(defaultYm)}" required />
+            </div>
+            <div class="field">
+              <label class="field-label" for="rp_amount">Nominal (Rp)</label>
+              <input id="rp_amount" name="amount" class="input" type="number" min="0" value="${existing ? Number(existing.amount_paid || 0) : ''}" placeholder="0 untuk hapus" required />
+            </div>
+            <div class="field span-2">
+              <label class="field-label" for="rp_note">Catatan (opsional)</label>
+              <input id="rp_note" name="note" class="input" value="${esc(existing?.note || '')}" placeholder="No. transfer / keterangan" />
+            </div>
+          </div>
+          <div class="form-actions" style="margin-top:12px">
+            <button type="submit" class="btn btn--primary">Simpan Pembayaran</button>
+          </div>
+        </form>
+        <div>
+          <div style="font-weight:600;font-size:13px;margin-bottom:8px">Riwayat Jadwal (${scheds.length} bulan tercatat)</div>
+          <div class="table-scroll" style="max-height:280px;overflow-y:auto">
+            <table class="table">
+              <thead><tr><th>Bulan</th><th style="text-align:end">Nominal</th><th>Status</th><th>Catatan</th><th style="text-align:end">Aksi</th></tr></thead>
+              <tbody>${schedRows}</tbody>
+            </table>
+          </div>
+        </div>`
+      );
+    } catch (e) {
+      toast(e.message, true);
+    }
   }
 
-  function syncRekapPaymentAmount(id) {
-    const r = (state.rekapRows || []).find((x) => x.source === 'excel' && Number(x.id) === Number(id));
-    const ym = document.getElementById('rp_ym')?.value || '';
-    const inp = document.getElementById('rp_amount');
-    if (!r || !inp) return;
-    inp.value = r.cash_in && Object.prototype.hasOwnProperty.call(r.cash_in, ym) ? Number(r.cash_in[ym] || 0) : '';
+  function fillScheduleEdit(ym, amount, note) {
+    const yEl = document.getElementById('rp_ym');
+    const aEl = document.getElementById('rp_amount');
+    const nEl = document.getElementById('rp_note');
+    if (yEl) yEl.value = ym;
+    if (aEl) aEl.value = amount;
+    if (nEl) nEl.value = note;
+    aEl?.focus();
   }
 
   async function submitRekapPayment(e, id) {
@@ -1731,16 +1851,15 @@
     const f = e.target;
     const ym = f.ym.value;
     const amount = Number(f.amount.value || 0);
+    const note = (f.note?.value || '').trim();
     try {
       const data = await api(`/api/submissions/rekap/${id}/payment`, {
         method: 'POST',
-        body: JSON.stringify({ ym, amount }),
+        body: JSON.stringify({ ym, amount, note }),
       });
-      const r = (state.rekapRows || []).find((x) => x.source === 'excel' && Number(x.id) === Number(id));
-      if (r && data.cash_in) r.cash_in = data.cash_in;
-      closeModal();
       toast(data.message || 'Pembayaran berhasil disimpan.');
-      renderRekap();
+      await loadRekap();
+      openRekapSchedule(id, ym);
     } catch (err) {
       toast(err.message, true);
     }
@@ -1884,11 +2003,12 @@
     submitUserForm,
     deleteUser,
     loadRekap,
+    setRekapMode,
     onRekapSearch,
     setRekapStatus,
     setRekapPage,
-    openRekapPayment,
-    syncRekapPaymentAmount,
+    openRekapSchedule,
+    fillScheduleEdit,
     submitRekapPayment,
     loadLogs,
     onLogSearch,
@@ -1907,5 +2027,8 @@
     tr.classList.toggle('is-row-selected');
   });
 
-  document.addEventListener('DOMContentLoaded', refreshCurrentPage);
+  document.addEventListener('DOMContentLoaded', () => {
+    document.getElementById('modal')?.addEventListener('close', rescueToast);
+    refreshCurrentPage();
+  });
 })();

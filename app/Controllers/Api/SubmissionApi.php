@@ -279,8 +279,8 @@ class SubmissionApi extends BaseApiController
     }
 
     /**
-     * Returns structured JSON matching "Rekap Data Penjualan.xlsx" Sheet 1
-     * ("Rekap Jadwal Pembayaran") for the Admin web table (2026–2031).
+     * Returns structured JSON from normalized sale_contracts + payment_schedules
+     * (with Ringkasan totals + max 12-month Cash In matrix for selected year).
      */
     public function rekap(): ResponseInterface
     {
@@ -288,10 +288,13 @@ class SubmissionApi extends BaseApiController
             return $denied;
         }
 
-        $yearParam = trim((string) ($this->request->getGet('year') ?? 'all'));
+        $yearParam = trim((string) ($this->request->getGet('year') ?? '2026'));
         $startYear = 2026;
-        $endYear   = 2031;
-        if ($yearParam !== '' && strtolower($yearParam) !== 'all') {
+        $endYear   = 2026;
+        if (strtolower($yearParam) === 'all') {
+            $startYear = 2026;
+            $endYear   = 2031;
+        } elseif (is_numeric($yearParam)) {
             $y = (int) $yearParam;
             if ($y >= 2020 && $y <= 2100) {
                 $startYear = $y;
@@ -318,66 +321,132 @@ class SubmissionApi extends BaseApiController
         $rows = [];
         $db   = Database::connect();
 
-        // 1. Imported baseline records from "Rekap Data Penjualan.xlsx" (sales_rekap table)
-        if ($db->tableExists('sales_rekap')) {
-            $rekapRaw = $db->table('sales_rekap')->orderBy('id', 'ASC')->get()->getResultArray();
-            foreach ($rekapRaw as $r) {
-                $cashMap = json_decode((string) ($r['cash_in_json'] ?? '{}'), true);
-                if (! is_array($cashMap)) {
-                    $cashMap = [];
+        // 1. Normalized sale_contracts + payment_schedules (primary source)
+        if ($db->tableExists('sale_contracts') && $db->tableExists('payment_schedules')) {
+            $contracts = $db->table('sale_contracts')->orderBy('id', 'ASC')->get()->getResultArray();
+            $schedAll  = $db->table('payment_schedules')->orderBy('period_ym', 'ASC')->get()->getResultArray();
+            $byContract = [];
+            foreach ($schedAll as $sc) {
+                $byContract[(int) $sc['contract_id']][] = $sc;
+            }
+
+            foreach ($contracts as $c) {
+                $cid       = (int) $c['id'];
+                $price     = (int) ($c['price'] ?? 0);
+                $cashMap   = [];
+                $totalPaid = 0;
+                $paidCount = 0;
+
+                foreach ($byContract[$cid] ?? [] as $sc) {
+                    $ym   = (string) $sc['period_ym'];
+                    $paid = (int) ($sc['amount_paid'] ?? 0);
+                    $cashMap[$ym] = $paid;
+                    $totalPaid += $paid;
+                    if ($paid > 0) {
+                        $paidCount++;
+                    }
                 }
+
+                $remaining = max(0, $price - $totalPaid);
+                $pct       = $price > 0 ? min(100, (int) round(($totalPaid / $price) * 100)) : 0;
+
                 $rows[] = [
-                    'id'             => (int) $r['id'],
-                    'source'         => 'excel',
-                    'unit_code'      => (string) ($r['unit_code'] ?? ''),
-                    'buyer_name'     => (string) ($r['buyer_name'] ?? ''),
-                    'price'          => (int) ($r['price'] ?? 0),
-                    'sales_name'     => (string) ($r['sales_name'] ?? ''),
-                    'payment_method' => (string) ($r['payment_method'] ?? ''),
-                    'periode'        => (string) ($r['periode'] ?? ''),
-                    'due_date_note'  => (string) ($r['due_date_note'] ?? ''),
-                    'status'         => 'Approved',
+                    'id'             => $cid,
+                    'source'         => 'contract',
+                    'unit_code'      => (string) ($c['unit_code'] ?? ''),
+                    'buyer_name'     => (string) ($c['buyer_name'] ?? ''),
+                    'price'          => $price,
+                    'sales_name'     => (string) ($c['sales_name'] ?? ''),
+                    'payment_method' => (string) ($c['payment_label'] ?? ''),
+                    'periode'        => (string) ($c['periode'] ?? ''),
+                    'due_date_note'  => (string) ($c['due_date_note'] ?? ''),
+                    'total_paid'     => $totalPaid,
+                    'remaining'      => $remaining,
+                    'progress_pct'   => $pct,
+                    'paid_months'    => $paidCount,
+                    'status'         => $remaining === 0 && $price > 0 ? 'Lunas' : 'Approved',
                     'cash_in'        => $cashMap,
                 ];
             }
         }
 
-        // 2. Live submissions from the web workflow
+        // 2. Live submissions not yet converted into sale_contracts
         $liveRaw = (new SubmissionModel())->orderBy('id', 'ASC')->findAll();
         foreach ($liveRaw as $s) {
             $subYm   = ! empty($s['submitted_at']) ? substr((string) $s['submitted_at'], 0, 7) : date('Y-m');
             $periode = ! empty($s['periode_label']) ? (string) $s['periode_label'] : self::indonesianMonthLabel($subYm);
             $fee     = (int) ($s['booking_fee'] ?? 0);
+            $price   = (int) ($s['price'] ?? 0);
             $status  = (string) ($s['status'] ?? 'Pending');
 
             $cashIn = [];
-            if ($fee > 0 && $status !== 'Rejected') {
-                $cashIn[$subYm] = $fee;
+            $paid   = ($fee > 0 && $status !== 'Rejected') ? $fee : 0;
+            if ($paid > 0) {
+                $cashIn[$subYm] = $paid;
             }
+            $remaining = max(0, $price - $paid);
+            $pct       = $price > 0 ? min(100, (int) round(($paid / $price) * 100)) : 0;
 
             $rows[] = [
+                'id'             => 0,
                 'source'         => 'submission',
                 'unit_code'      => (string) ($s['unit_code'] ?? ''),
                 'buyer_name'     => (string) ($s['buyer_name'] ?? ''),
-                'price'          => (int) ($s['price'] ?? 0),
+                'price'          => $price,
                 'sales_name'     => (string) ($s['sales_name'] ?? ''),
                 'payment_method' => (string) ($s['payment_method'] ?? ''),
                 'periode'        => $periode,
                 'due_date_note'  => (string) ($s['due_date_note'] ?? ''),
+                'total_paid'     => $paid,
+                'remaining'      => $remaining,
+                'progress_pct'   => $pct,
+                'paid_months'    => $paid > 0 ? 1 : 0,
                 'status'         => $status,
                 'cash_in'        => $cashIn,
             ];
         }
 
+        // Available years for dropdown
+        $years = range(2026, 2036);
+
         return $this->jsonOk([
             'year'   => $yearParam,
+            'years'  => $years,
             'months' => $months,
             'rows'   => $rows,
         ]);
     }
 
     /**
-     * Records or updates a monthly installment (Cash In) payment in sales_rekap.
+     * Returns vertical payment schedule for one contract (easy to view even for 10-13 year tenors).
+     */
+    public function rekapSchedule(int $id): ResponseInterface
+    {
+        if ($denied = $this->requireRoles([Workflow::ROLE_ADMIN], 'Hanya Admin yang dapat melihat jadwal pembayaran.')) {
+            return $denied;
+        }
+
+        $db       = Database::connect();
+        $contract = $db->table('sale_contracts')->where('id', $id)->get()->getRowArray();
+        if (! $contract) {
+            return $this->jsonError('Kontrak tidak ditemukan.', 404);
+        }
+
+        $schedules = $db->table('payment_schedules')
+            ->where('contract_id', $id)
+            ->orderBy('period_ym', 'ASC')
+            ->get()
+            ->getResultArray();
+
+        return $this->jsonOk([
+            'contract'  => $contract,
+            'schedules' => $schedules,
+        ]);
+    }
+
+    /**
+     * Records or updates a monthly installment payment in payment_schedules
+     * (and mirrors to sales_rekap.cash_in_json for backup consistency).
      */
     public function saveRekapPayment(int $id): ResponseInterface
     {
@@ -385,64 +454,101 @@ class SubmissionApi extends BaseApiController
             return $denied;
         }
 
-        $db = Database::connect();
-        if (! $db->tableExists('sales_rekap')) {
-            return $this->jsonError('Tabel sales_rekap belum tersedia.', 500);
-        }
-
-        $row = $db->table('sales_rekap')->where('id', $id)->get()->getRowArray();
-        if (! $row) {
-            return $this->jsonError('Data rekap penjualan tidak ditemukan.', 404);
+        $db       = Database::connect();
+        $contract = $db->table('sale_contracts')->where('id', $id)->get()->getRowArray();
+        if (! $contract) {
+            return $this->jsonError('Data kontrak penjualan tidak ditemukan.', 404);
         }
 
         $in     = $this->input();
         $ym     = trim((string) ($in['ym'] ?? ''));
         $amount = max(0, (int) ($in['amount'] ?? 0));
+        $note   = trim((string) ($in['note'] ?? ''));
 
         if (! preg_match('/^\d{4}-\d{2}$/', $ym)) {
             return $this->jsonError('Format bulan tidak valid (gunakan YYYY-MM).');
         }
 
-        $cashMap = json_decode((string) ($row['cash_in_json'] ?? '{}'), true);
-        if (! is_array($cashMap)) {
-            $cashMap = [];
-        }
+        $now      = date('Y-m-d H:i:s');
+        $actor    = (string) (session()->get('user_username') ?? 'admin');
+        $existing = $db->table('payment_schedules')
+            ->where('contract_id', $id)
+            ->where('period_ym', $ym)
+            ->get()
+            ->getRowArray();
 
-        $oldAmount = isset($cashMap[$ym]) ? (int) $cashMap[$ym] : 0;
+        $oldAmount = $existing ? (int) $existing['amount_paid'] : 0;
+
         if ($amount > 0) {
-            $cashMap[$ym] = $amount;
-        } else {
-            unset($cashMap[$ym]);
+            if ($existing) {
+                $db->table('payment_schedules')->where('id', (int) $existing['id'])->update([
+                    'amount_due'  => $amount,
+                    'amount_paid' => $amount,
+                    'status'      => 'Lunas',
+                    'note'        => $note !== '' ? $note : $existing['note'],
+                    'updated_by'  => $actor,
+                    'updated_at'  => $now,
+                ]);
+            } else {
+                $db->table('payment_schedules')->insert([
+                    'contract_id' => $id,
+                    'period_ym'   => $ym,
+                    'amount_due'  => $amount,
+                    'amount_paid' => $amount,
+                    'status'      => 'Lunas',
+                    'note'        => $note !== '' ? $note : null,
+                    'updated_by'  => $actor,
+                    'created_at'  => $now,
+                    'updated_at'  => $now,
+                ]);
+            }
+        } elseif ($existing) {
+            $db->table('payment_schedules')->where('id', (int) $existing['id'])->delete();
         }
 
-        $db->table('sales_rekap')->where('id', $id)->update([
-            'cash_in_json' => json_encode($cashMap, JSON_UNESCAPED_UNICODE),
-            'updated_at'   => date('Y-m-d H:i:s'),
-        ]);
+        // Mirror to legacy sales_rekap backup if linked
+        if (! empty($contract['legacy_rekap_id']) && $db->tableExists('sales_rekap')) {
+            $lid = (int) $contract['legacy_rekap_id'];
+            $old = $db->table('sales_rekap')->where('id', $lid)->get()->getRowArray();
+            if ($old) {
+                $map = json_decode((string) ($old['cash_in_json'] ?? '{}'), true);
+                if (! is_array($map)) {
+                    $map = [];
+                }
+                if ($amount > 0) {
+                    $map[$ym] = $amount;
+                } else {
+                    unset($map[$ym]);
+                }
+                $db->table('sales_rekap')->where('id', $lid)->update([
+                    'cash_in_json' => json_encode($map, JSON_UNESCAPED_UNICODE),
+                    'updated_at'   => $now,
+                ]);
+            }
+        }
 
         ActivityLogger::log(
             'DATABASE',
             'Catat Cicilan',
-            "Pembayaran {$row['unit_code']} ({$row['buyer_name']}) bulan {$ym}: Rp " . number_format($oldAmount, 0, ',', '.') . ' -> Rp ' . number_format($amount, 0, ',', '.') . '.',
+            "Pembayaran {$contract['unit_code']} ({$contract['buyer_name']}) bulan {$ym}: Rp " . number_format($oldAmount, 0, ',', '.') . ' -> Rp ' . number_format($amount, 0, ',', '.') . ($note !== '' ? " | {$note}" : '') . '.',
             'INFO'
         );
 
         return $this->jsonOk([
-            'message' => "Pembayaran {$row['unit_code']} bulan {$ym} berhasil disimpan.",
-            'cash_in' => $cashMap,
+            'message' => "Pembayaran {$contract['unit_code']} bulan {$ym} berhasil disimpan.",
         ]);
     }
 
     /**
-     * Generates an Excel-compatible (.xls) report matching "Rekap Data Penjualan.xlsx"
-     * Sheet 1 layout: Rekap Jadwal Pembayaran (combines sales_rekap + live submissions).
+     * Generates a clean, formatted Excel-compatible (.xls) report reading from
+     * normalized sale_contracts + payment_schedules + live submissions.
      */
     public function exportExcel(): ResponseInterface
     {
         $yearParam = trim((string) ($this->request->getGet('year') ?? 'all'));
         $startYear = 2026;
         $endYear   = 2031;
-        if ($yearParam !== '' && strtolower($yearParam) !== 'all') {
+        if ($yearParam !== '' && strtolower($yearParam) !== 'all' && is_numeric($yearParam)) {
             $y = (int) $yearParam;
             if ($y >= 2020 && $y <= 2100) {
                 $startYear = $y;
@@ -469,21 +575,34 @@ class SubmissionApi extends BaseApiController
         $combined = [];
         $db       = Database::connect();
 
-        if (! $this->isSales() && $db->tableExists('sales_rekap')) {
-            $rekapRaw = $db->table('sales_rekap')->orderBy('id', 'ASC')->get()->getResultArray();
-            foreach ($rekapRaw as $r) {
-                $cashMap = json_decode((string) ($r['cash_in_json'] ?? '{}'), true);
-                if (! is_array($cashMap)) {
-                    $cashMap = [];
+        if (! $this->isSales() && $db->tableExists('sale_contracts') && $db->tableExists('payment_schedules')) {
+            $contracts  = $db->table('sale_contracts')->orderBy('id', 'ASC')->get()->getResultArray();
+            $schedAll   = $db->table('payment_schedules')->orderBy('period_ym', 'ASC')->get()->getResultArray();
+            $byContract = [];
+            foreach ($schedAll as $sc) {
+                $byContract[(int) $sc['contract_id']][] = $sc;
+            }
+
+            foreach ($contracts as $c) {
+                $cid       = (int) $c['id'];
+                $price     = (int) ($c['price'] ?? 0);
+                $cashMap   = [];
+                $totalPaid = 0;
+                foreach ($byContract[$cid] ?? [] as $sc) {
+                    $paid = (int) ($sc['amount_paid'] ?? 0);
+                    $cashMap[(string) $sc['period_ym']] = $paid;
+                    $totalPaid += $paid;
                 }
                 $combined[] = [
-                    'unit_code'      => (string) ($r['unit_code'] ?? ''),
-                    'buyer_name'     => (string) ($r['buyer_name'] ?? ''),
-                    'price'          => (int) ($r['price'] ?? 0),
-                    'sales_name'     => (string) ($r['sales_name'] ?? ''),
-                    'payment_method' => (string) ($r['payment_method'] ?? ''),
-                    'periode'        => (string) ($r['periode'] ?? ''),
-                    'due_date_note'  => (string) ($r['due_date_note'] ?? ''),
+                    'unit_code'      => (string) ($c['unit_code'] ?? ''),
+                    'buyer_name'     => (string) ($c['buyer_name'] ?? ''),
+                    'price'          => $price,
+                    'total_paid'     => $totalPaid,
+                    'remaining'      => max(0, $price - $totalPaid),
+                    'sales_name'     => (string) ($c['sales_name'] ?? ''),
+                    'payment_method' => (string) ($c['payment_label'] ?? ''),
+                    'periode'        => (string) ($c['periode'] ?? ''),
+                    'due_date_note'  => (string) ($c['due_date_note'] ?? ''),
                     'cash_in'        => $cashMap,
                 ];
             }
@@ -502,14 +621,15 @@ class SubmissionApi extends BaseApiController
             $subYm   = ! empty($s['submitted_at']) ? substr((string) $s['submitted_at'], 0, 7) : date('Y-m');
             $periode = ! empty($s['periode_label']) ? (string) $s['periode_label'] : self::indonesianMonthLabel($subYm);
             $fee     = (int) ($s['booking_fee'] ?? 0);
-            $cashMap = [];
-            if ($fee > 0 && ($s['status'] ?? '') !== 'Rejected') {
-                $cashMap[$subYm] = $fee;
-            }
+            $price   = (int) ($s['price'] ?? 0);
+            $paid    = ($fee > 0 && ($s['status'] ?? '') !== 'Rejected') ? $fee : 0;
+            $cashMap = $paid > 0 ? [$subYm => $paid] : [];
             $combined[] = [
                 'unit_code'      => (string) ($s['unit_code'] ?? ''),
                 'buyer_name'     => (string) ($s['buyer_name'] ?? ''),
-                'price'          => (int) ($s['price'] ?? 0),
+                'price'          => $price,
+                'total_paid'     => $paid,
+                'remaining'      => max(0, $price - $paid),
                 'sales_name'     => (string) ($s['sales_name'] ?? ''),
                 'payment_method' => (string) ($s['payment_method'] ?? ''),
                 'periode'        => $periode,
@@ -518,24 +638,27 @@ class SubmissionApi extends BaseApiController
             ];
         }
 
-        $esc = static fn ($v): string => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8');
+        $esc        = static fn ($v): string => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8');
+        $rangeLabel = $startYear === $endYear ? "Tahun {$startYear}" : "Periode {$startYear}–{$endYear}";
+        $colspan    = 10 + count($cashCols);
 
         $html  = '<!doctype html><html><head><meta charset="utf-8"><style>';
-        $html .= 'body{font-family:Inter,Arial,sans-serif;font-size:11pt;color:#11241f}';
+        $html .= 'body{font-family:Inter,Calibri,Arial,sans-serif;font-size:10pt;color:#11241f}';
         $html .= 'table{border-collapse:collapse}';
-        $html .= 'th,td{border:1px solid #cbd5e1;padding:6px 10px;white-space:nowrap}';
+        $html .= 'th,td{border:1px solid #cbd5e1;padding:6px 10px;white-space:nowrap;vertical-align:middle}';
         $html .= 'th{background:#113B31;color:#ffffff;font-weight:bold;text-align:center}';
-        $html .= '.title{font-size:14pt;font-weight:bold;color:#113B31;border:none;text-align:left;padding:4px 0}';
-        $html .= '.subtitle{font-size:11pt;color:#4b6059;border:none;text-align:left;padding:0 0 10px}';
+        $html .= '.title{font-size:15pt;font-weight:bold;color:#113B31;border:none;text-align:left;padding:6px 0 2px}';
+        $html .= '.subtitle{font-size:10pt;color:#4b6059;border:none;text-align:left;padding:0 0 12px}';
+        $html .= '.zebra td{background:#f7faf8}';
+        $html .= '.total td{background:#e6f2ee;color:#113B31;font-weight:bold;border-top:2px solid #113B31}';
         $html .= '.num{mso-number-format:"#,##0";text-align:right}';
         $html .= '.center{text-align:center}';
         $html .= '</style></head><body><table>';
 
-        $colspan = 8 + count($cashCols);
-        $html   .= '<tr><td colspan="' . $colspan . '" class="title">Rekap Jadwal Pembayaran</td></tr>';
-        $html   .= '<tr><td colspan="' . $colspan . '" class="subtitle">Bumi Citra Regency</td></tr>';
-        $html   .= '<tr>';
-        foreach (['No.', 'Blok / Unit', 'Nama Pembeli', 'Nilai Jual', 'Sales', 'Cara Bayar', 'Periode', 'Jatuh Tempo'] as $h) {
+        $html .= '<tr><td colspan="' . $colspan . '" class="title">Rekap Jadwal Pembayaran — Bumi Citra Regency</td></tr>';
+        $html .= '<tr><td colspan="' . $colspan . '" class="subtitle">' . $esc($rangeLabel) . ' &middot; Diekspor ' . date('d/m/Y H:i') . '</td></tr>';
+        $html .= '<tr>';
+        foreach (['No.', 'Blok / Unit', 'Nama Pembeli', 'Nilai Jual', 'Total Terbayar', 'Sisa Piutang', 'Sales', 'Cara Bayar', 'Periode', 'Jatuh Tempo'] as $h) {
             $html .= '<th>' . $esc($h) . '</th>';
         }
         foreach ($cashCols as $cc) {
@@ -543,27 +666,57 @@ class SubmissionApi extends BaseApiController
         }
         $html .= '</tr>';
 
-        $no = 1;
-        foreach ($combined as $row) {
-            $html .= '<tr>';
+        $no         = 1;
+        $sumPrice   = 0;
+        $sumPaid    = 0;
+        $sumRem     = 0;
+        $monthSums  = array_fill_keys(array_column($cashCols, 'ym'), 0);
+
+        foreach ($combined as $idx => $row) {
+            $sumPrice += (int) $row['price'];
+            $sumPaid  += (int) $row['total_paid'];
+            $sumRem   += (int) $row['remaining'];
+            $cls       = ($idx % 2 === 1) ? ' class="zebra"' : '';
+
+            $html .= '<tr' . $cls . '>';
             $html .= '<td class="center">' . $no++ . '</td>';
-            $html .= '<td class="center">' . $esc($row['unit_code']) . '</td>';
+            $html .= '<td class="center"><b>' . $esc($row['unit_code']) . '</b></td>';
             $html .= '<td>' . $esc($row['buyer_name']) . '</td>';
             $html .= '<td class="num">' . (int) $row['price'] . '</td>';
+            $html .= '<td class="num">' . (int) $row['total_paid'] . '</td>';
+            $html .= '<td class="num">' . (int) $row['remaining'] . '</td>';
             $html .= '<td>' . $esc($row['sales_name']) . '</td>';
             $html .= '<td>' . $esc($row['payment_method']) . '</td>';
             $html .= '<td class="center">' . $esc($row['periode']) . '</td>';
             $html .= '<td>' . $esc($row['due_date_note']) . '</td>';
             foreach ($cashCols as $cc) {
-                $val   = array_key_exists($cc['ym'], $row['cash_in']) ? (int) $row['cash_in'][$cc['ym']] : '';
+                $ym  = $cc['ym'];
+                $has = array_key_exists($ym, $row['cash_in']);
+                $val = $has ? (int) $row['cash_in'][$ym] : '';
+                if ($has) {
+                    $monthSums[$ym] += (int) $row['cash_in'][$ym];
+                }
                 $html .= '<td class="num">' . $val . '</td>';
             }
             $html .= '</tr>';
         }
 
+        // Bold summary footer row
+        $html .= '<tr class="total">';
+        $html .= '<td colspan="3">TOTAL (' . count($combined) . ' data)</td>';
+        $html .= '<td class="num">' . $sumPrice . '</td>';
+        $html .= '<td class="num">' . $sumPaid . '</td>';
+        $html .= '<td class="num">' . $sumRem . '</td>';
+        $html .= '<td colspan="4"></td>';
+        foreach ($cashCols as $cc) {
+            $mSum  = $monthSums[$cc['ym']];
+            $html .= '<td class="num">' . ($mSum > 0 ? $mSum : '') . '</td>';
+        }
+        $html .= '</tr>';
+
         $html .= '</table></body></html>';
 
-        ActivityLogger::log('SUBMISSION', 'Export Excel', 'Mengunduh laporan Rekap Data Penjualan (.xls, tahun: ' . $yearParam . ').', 'INFO');
+        ActivityLogger::log('SUBMISSION', 'Export Excel', 'Mengunduh laporan Rekap Data Penjualan (.xls, ' . $rangeLabel . ').', 'INFO');
 
         $filename = 'Rekap_Data_Penjualan_' . date('Ymd_His') . '.xls';
 
