@@ -750,8 +750,7 @@ body.has-drawer-open .bcr-scrim {
 .bcr-line-svg {
   display: block;
   width: 100%;
-  min-width: 480px;
-  height: 240px;
+  height: 260px;
 }
 
 /* Clean, compact search & filter toolbar */

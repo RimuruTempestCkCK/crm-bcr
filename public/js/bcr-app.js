@@ -414,18 +414,24 @@
     loadDashboard();
   }
 
+  let lastTrendPoints = null;
+  let chartResizeTimer = null;
+
   function renderLineChart(points) {
     const wrap = document.getElementById('chart-line-wrap');
     if (!wrap) return;
+    lastTrendPoints = points || [];
     if (!points || points.length === 0) {
       wrap.innerHTML = `<div class="bcr-empty">Belum ada data pada rentang tanggal ini.</div>`;
       return;
     }
 
-    const W = 760;
-    const H = 220;
-    const padL = 38;
-    const padR = 20;
+    const cw = Math.round(wrap.clientWidth || wrap.getBoundingClientRect().width || 1000);
+    const isNarrow = cw < 520;
+    const W = Math.max(320, cw);
+    const H = isNarrow ? 210 : 260;
+    const padL = isNarrow ? 30 : 38;
+    const padR = isNarrow ? 14 : 20;
     const padT = 18;
     const padB = 34;
     const plotW = W - padL - padR;
@@ -2351,6 +2357,11 @@
 
   document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('modal')?.addEventListener('close', rescueToast);
+    window.addEventListener('resize', () => {
+      if (!lastTrendPoints || !document.getElementById('chart-line-wrap')) return;
+      clearTimeout(chartResizeTimer);
+      chartResizeTimer = setTimeout(() => renderLineChart(lastTrendPoints), 120);
+    });
     refreshCurrentPage();
   });
 })();
