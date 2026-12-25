@@ -267,8 +267,19 @@
   // ------------------------------------------------------------------
   async function loadDashboard() {
     try {
-      const df = document.getElementById('dash-date-from')?.value || '';
-      const dt = document.getElementById('dash-date-to')?.value || '';
+      const pEl = document.getElementById('dash-period');
+      const dfEl = document.getElementById('dash-date-from');
+      const dtEl = document.getElementById('dash-date-to');
+      const period = pEl?.value || 'y';
+
+      if (period !== 'r' && dfEl && dtEl && (!dfEl.value || !dtEl.value)) {
+        const range = calculatePeriodDates(period);
+        dfEl.value = range.from;
+        dtEl.value = range.to;
+      }
+
+      const df = dfEl?.value || '';
+      const dt = dtEl?.value || '';
       const qs = new URLSearchParams();
       if (df) qs.set('date_from', df);
       if (dt) qs.set('date_to', dt);
@@ -278,14 +289,17 @@
       const k = data.kpi || {};
       const myStage = cfg.user.approvalStage;
       const myRole = cfg.user.role || '';
+      const isSales = myStage === null;
 
-      const firstLabel = myStage !== null ? `Menunggu ${myRole}` : 'Pengajuan Saya';
-      const firstVal = myStage !== null ? (k.my_queue ?? 0) : (k.submissions_total ?? 0);
+      const firstLabel = isSales ? 'Pengajuan Saya' : `Menunggu ${myRole}`;
+      const firstVal = isSales ? (k.submissions_total ?? 0) : (k.my_queue ?? 0);
+      const soldLabel = isSales ? 'Disetujui' : 'Terjual';
+      const soldVal = isSales ? (k.submissions_approved ?? 0) : (k.sold_total ?? k.submissions_approved ?? 0);
 
       const stats = [
         { label: firstLabel, val: firstVal },
         { label: 'Diproses', val: k.submissions_pending ?? 0 },
-        { label: 'Disetujui', val: k.submissions_approved ?? 0 },
+        { label: soldLabel, val: soldVal },
         { label: 'Ditolak', val: k.submissions_rejected ?? 0 },
       ];
 
@@ -305,16 +319,98 @@
     }
   }
 
+  function localIsoDate(d) {
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  }
+
+  function calculatePeriodDates(period) {
+    const today = new Date();
+    const startWeek = (date) => {
+      const r = new Date(date);
+      const day = r.getDay() || 7;
+      r.setDate(r.getDate() - day + 1);
+      return r;
+    };
+    let from = new Date(today);
+    let to = new Date(today);
+    if (period === 'w') {
+      from = startWeek(today);
+      to = new Date(from);
+      to.setDate(from.getDate() + 6);
+    } else if (period === '2w') {
+      const last = new Date(today);
+      last.setDate(today.getDate() - 7);
+      from = startWeek(last);
+      to = new Date(from);
+      to.setDate(from.getDate() + 6);
+    } else if (period === 'm') {
+      from = new Date(today.getFullYear(), today.getMonth(), 1);
+    } else if (period === '1m') {
+      from = new Date(today.getFullYear(), today.getMonth() - 1, 1);
+      to = new Date(today.getFullYear(), today.getMonth(), 0);
+    } else if (period === '1mnow') {
+      from = new Date(today.getFullYear(), today.getMonth() - 1, 1);
+    } else if (period === '3m') {
+      from = new Date(today.getFullYear(), today.getMonth() - 3, 1);
+    } else if (period === '6m') {
+      from = new Date(today.getFullYear(), today.getMonth() - 6, 1);
+    } else if (period === 'y') {
+      from = new Date(today.getFullYear(), 0, 1);
+    } else if (period === '1y') {
+      from = new Date(today.getFullYear() - 1, 0, 1);
+      to = new Date(today.getFullYear() - 1, 11, 31);
+    }
+    return { from: localIsoDate(from), to: localIsoDate(to) };
+  }
+
+  function onDashPeriodChange(period) {
+    const customWrap = document.getElementById('dash-custom-dates');
+    const df = document.getElementById('dash-date-from');
+    const dt = document.getElementById('dash-date-to');
+    if (customWrap) customWrap.hidden = period !== 'r';
+    if (period !== 'r' && df && dt) {
+      const { from, to } = calculatePeriodDates(period);
+      df.value = from;
+      dt.value = to;
+      loadDashboard();
+    } else if (df) {
+      df.focus();
+    }
+  }
+
+  function onDashManualDate() {
+    const pEl = document.getElementById('dash-period');
+    const customWrap = document.getElementById('dash-custom-dates');
+    if (pEl) pEl.value = 'r';
+    if (customWrap) customWrap.hidden = false;
+  }
+
   function applyDashDateFilter(e) {
     e.preventDefault();
+    const dfEl = document.getElementById('dash-date-from');
+    const dtEl = document.getElementById('dash-date-to');
+    if (dfEl && dtEl && (!dfEl.value || !dtEl.value)) {
+      toast('Pilih tanggal awal dan akhir terlebih dahulu.', true);
+      return;
+    }
+    if (dfEl && dtEl && dfEl.value > dtEl.value) {
+      const tmp = dfEl.value;
+      dfEl.value = dtEl.value;
+      dtEl.value = tmp;
+    }
     loadDashboard();
   }
 
   function resetDashDateFilter() {
+    const pEl = document.getElementById('dash-period');
+    const customWrap = document.getElementById('dash-custom-dates');
     const df = document.getElementById('dash-date-from');
     const dt = document.getElementById('dash-date-to');
-    if (df) df.value = '';
-    if (dt) dt.value = '';
+    if (pEl) pEl.value = 'y';
+    if (customWrap) customWrap.hidden = true;
+    const { from, to } = calculatePeriodDates('y');
+    if (df) df.value = from;
+    if (dt) dt.value = to;
     loadDashboard();
   }
 
@@ -342,11 +438,24 @@
 
     const subCoords = points.map((p, i) => [xAt(i), yAt(p.submitted)]);
     const appCoords = points.map((p, i) => [xAt(i), yAt(p.approved)]);
-    const linePath = (coords) => coords.map((c, i) => `${i === 0 ? 'M' : 'L'}${c[0].toFixed(1)},${c[1].toFixed(1)}`).join(' ');
-    const areaPath = (coords) =>
-      `${linePath(coords)} L${coords[coords.length - 1][0].toFixed(1)},${(padT + plotH).toFixed(1)} L${coords[0][0].toFixed(1)},${(padT + plotH).toFixed(1)} Z`;
 
-    const gridSteps = 4;
+    // Smooth cubic bezier curve matching CakrawalaFE ApexCharts style
+    const smoothPath = (coords) => {
+      if (coords.length === 1) return `M${coords[0][0].toFixed(1)},${coords[0][1].toFixed(1)}`;
+      let d = `M${coords[0][0].toFixed(1)},${coords[0][1].toFixed(1)}`;
+      for (let i = 0; i < coords.length - 1; i++) {
+        const p0 = coords[i];
+        const p1 = coords[i + 1];
+        const cx = ((p0[0] + p1[0]) / 2).toFixed(1);
+        d += ` C${cx},${p0[1].toFixed(1)} ${cx},${p1[1].toFixed(1)} ${p1[0].toFixed(1)},${p1[1].toFixed(1)}`;
+      }
+      return d;
+    };
+    const baseLineY = (padT + plotH).toFixed(1);
+    const areaPath = (coords) =>
+      `${smoothPath(coords)} L${coords[coords.length - 1][0].toFixed(1)},${baseLineY} L${coords[0][0].toFixed(1)},${baseLineY} Z`;
+
+    const gridSteps = Math.min(4, yMax);
     let gridHtml = '';
     for (let g = 0; g <= gridSteps; g++) {
       const val = Math.round((yMax / gridSteps) * g);
@@ -365,22 +474,93 @@
       .join('');
 
     const subDots = subCoords
-      .map((c, i) => `<circle cx="${c[0]}" cy="${c[1]}" r="3.5" fill="#113B31"><title>${esc(points[i].label)}: ${points[i].submitted} pengajuan</title></circle>`)
+      .map(
+        (c, i) =>
+          `<circle class="bcr-chart-dot is-sub" cx="${c[0]}" cy="${c[1]}" r="3.5"><title>${esc(points[i].label)}: ${points[i].submitted} pengajuan</title></circle>`
+      )
       .join('');
     const appDots = appCoords
-      .map((c, i) => `<circle cx="${c[0]}" cy="${c[1]}" r="3.5" fill="#4f8b75"><title>${esc(points[i].label)}: ${points[i].approved} disetujui</title></circle>`)
+      .map(
+        (c, i) =>
+          `<circle class="bcr-chart-dot is-app" cx="${c[0]}" cy="${c[1]}" r="3.5"><title>${esc(points[i].label)}: ${points[i].approved} disetujui</title></circle>`
+      )
+      .join('');
+
+    const hitZones = points
+      .map((p, i) => {
+        const x = xAt(i);
+        const half = points.length > 1 ? stepX / 2 : plotW / 2;
+        const rx = Math.max(padL, x - half);
+        const rw = Math.min(W - padR, x + half) - rx;
+        return `<rect class="bcr-chart-hit" x="${rx.toFixed(1)}" y="${padT}" width="${Math.max(8, rw).toFixed(1)}" height="${plotH}" fill="transparent" data-idx="${i}" />`;
+      })
       .join('');
 
     wrap.innerHTML = `
-      <svg class="bcr-line-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Grafik garis pengajuan dan persetujuan">
-        ${gridHtml}
-        <path d="${areaPath(subCoords)}" fill="#113B31" fill-opacity="0.08" />
-        <path d="${linePath(subCoords)}" fill="none" stroke="#113B31" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" />
-        <path d="${linePath(appCoords)}" fill="none" stroke="#4f8b75" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" />
-        ${subDots}
-        ${appDots}
-        ${xLabels}
-      </svg>`;
+      <div class="bcr-chart-stage">
+        <svg class="bcr-line-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Grafik area pengajuan dan penjualan">
+          <defs>
+            <linearGradient id="bcrGradSub" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#113B31" stop-opacity="0.38" />
+              <stop offset="95%" stop-color="#113B31" stop-opacity="0.03" />
+            </linearGradient>
+            <linearGradient id="bcrGradApp" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#10B981" stop-opacity="0.32" />
+              <stop offset="95%" stop-color="#10B981" stop-opacity="0.02" />
+            </linearGradient>
+          </defs>
+          ${gridHtml}
+          <line id="bcr-chart-cross" x1="0" y1="${padT}" x2="0" y2="${padT + plotH}" stroke="#113B31" stroke-opacity="0.3" stroke-dasharray="3 3" style="opacity:0;pointer-events:none" />
+          <path class="bcr-area-sub" d="${areaPath(subCoords)}" fill="url(#bcrGradSub)" />
+          <path class="bcr-area-app" d="${areaPath(appCoords)}" fill="url(#bcrGradApp)" />
+          <path class="bcr-line-sub" d="${smoothPath(subCoords)}" fill="none" stroke="#113B31" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" />
+          <path class="bcr-line-app" d="${smoothPath(appCoords)}" fill="none" stroke="#10B981" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" />
+          ${subDots}
+          ${appDots}
+          ${xLabels}
+          ${hitZones}
+        </svg>
+        <div class="bcr-chart-tooltip" id="bcr-chart-tip" hidden></div>
+      </div>`;
+
+    const stage = wrap.querySelector('.bcr-chart-stage');
+    const cross = document.getElementById('bcr-chart-cross');
+    const tip = document.getElementById('bcr-chart-tip');
+    if (stage && cross && tip) {
+      const showTip = (idx) => {
+        const p = points[idx];
+        if (!p) return;
+        const x = xAt(idx);
+        cross.setAttribute('x1', x.toFixed(1));
+        cross.setAttribute('x2', x.toFixed(1));
+        cross.style.opacity = '1';
+
+        const revHtml = Number(p.revenue || 0) > 0
+          ? `<div class="bcr-tip-row"><span class="bcr-tip-lbl">Nilai Terjual</span><b>${esc(rp(p.revenue))}</b></div>`
+          : '';
+        tip.innerHTML = `
+          <div class="bcr-tip-title">${esc(p.label)}</div>
+          <div class="bcr-tip-row"><span class="bcr-tip-lbl"><i style="background:#113B31"></i>Pengajuan</span><b>${Number(p.submitted || 0)}</b></div>
+          <div class="bcr-tip-row"><span class="bcr-tip-lbl"><i style="background:#10B981"></i>Terjual</span><b>${Number(p.approved || 0)} unit</b></div>
+          ${revHtml}`;
+        tip.hidden = false;
+
+        const pct = (x / W) * 100;
+        tip.style.left = `${pct}%`;
+        tip.classList.toggle('is-right', pct > 68);
+        tip.classList.toggle('is-left', pct < 18);
+      };
+      const hideTip = () => {
+        cross.style.opacity = '0';
+        tip.hidden = true;
+      };
+      wrap.querySelectorAll('.bcr-chart-hit').forEach((rect) => {
+        const idx = Number(rect.dataset.idx);
+        rect.addEventListener('pointerenter', () => showTip(idx));
+        rect.addEventListener('click', () => showTip(idx));
+      });
+      stage.addEventListener('pointerleave', hideTip);
+    }
   }
 
   function setDashPage(p) {
@@ -1541,38 +1721,178 @@
     try {
       const data = await api(`/api/submissions/${id}`);
       const s = data.submission;
-      const rows = (s.approvals || [])
-        .map((l) => {
-          const dec = l.decision === 'Submitted' ? 'Diajukan' : l.decision === 'Approved' ? 'Disetujui' : 'Ditolak';
-          return `<tr><td>${esc(l.stage_label)}</td><td>${esc(l.actor_name)} (${esc(l.actor_role)})</td><td>${esc(dec)}</td><td>${esc(l.note || '-')}</td><td>${esc(fmtDate(l.decided_at))}</td></tr>`;
-        })
+      const logs = s.approvals || [];
+      const rows =
+        logs.length === 0
+          ? `<tr><td colspan="6" style="text-align:center;color:#647871">Belum ada riwayat keputusan.</td></tr>`
+          : logs
+              .map((l, idx) => {
+                const decKey = String(l.decision || '').toLowerCase();
+                const dec = decKey === 'submitted' ? 'Diajukan' : decKey === 'approved' ? 'Disetujui' : 'Ditolak';
+                const decCls = decKey === 'rejected' ? 'dec-rej' : decKey === 'approved' ? 'dec-ok' : 'dec-sub';
+                return `<tr>
+                  <td style="text-align:center">${idx + 1}</td>
+                  <td><b>${esc(l.stage_label)}</b></td>
+                  <td>${esc(l.actor_name)}<div style="font-size:10.5px;color:#647871">${esc(l.actor_role)}</div></td>
+                  <td><span class="pill ${decCls}">${esc(dec)}</span></td>
+                  <td>${esc(l.note || '-')}</td>
+                  <td style="white-space:nowrap">${esc(fmtDate(l.decided_at))}</td>
+                </tr>`;
+              })
+              .join('');
+
+      const stKey = String(s.status || '').toLowerCase();
+      const stLabel = stKey === 'approved' ? 'DISETUJUI FINAL' : stKey === 'rejected' ? 'DITOLAK' : `DIPROSES (${s.stage_label})`;
+      const stCls = stKey === 'approved' ? 'st-ok' : stKey === 'rejected' ? 'st-rej' : 'st-proc';
+      const logoUrl = `${cfg.baseUrl || window.location.origin}/logo-bcr.png`;
+      const printedAt = fmtDate(new Date().toISOString());
+
+      const sigMap = {};
+      logs.forEach((l) => {
+        const r = String(l.actor_role || '').toUpperCase();
+        if (l.decision === 'Submitted') sigMap.SALES = l.actor_name;
+        else if (r === 'ADMIN') sigMap.ADMIN = l.actor_name;
+        else if (r === 'SM') sigMap.SM = l.actor_name;
+        else if (r === 'GM') sigMap.GM = l.actor_name;
+        else if (r === 'DM') sigMap.DM = l.actor_name;
+      });
+      const sigCols = [
+        ['Sales', sigMap.SALES || s.sales_name || ''],
+        ['Admin', sigMap.ADMIN || ''],
+        ['Sales Manager', sigMap.SM || ''],
+        ['General Manager', sigMap.GM || ''],
+        ['Direktur Marketing', sigMap.DM || ''],
+      ]
+        .map(
+          ([role, name]) => `
+          <div class="sig-box">
+            <div class="sig-role">${esc(role)}</div>
+            <div class="sig-line"></div>
+            <div class="sig-name">${esc(name || '( ........................ )')}</div>
+          </div>`
+        )
         .join('');
-      const stLabel = s.status === 'Approved' ? 'DISETUJUI FINAL' : s.status === 'Rejected' ? 'DITOLAK' : `DIPROSES (${s.stage_label})`;
-      const w = window.open('', '_blank', 'width=860,height=680');
+
+      const w = window.open('', '_blank', 'width=900,height=720');
       if (!w) {
         toast('Popup diblokir browser. Izinkan popup untuk mencetak.', true);
         return;
       }
-      w.document.write(`<!doctype html><html lang="id"><head><meta charset="utf-8"><title>Bukti ${esc(s.submission_code)}</title>
-        <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap">
-        <style>body{font-family:Inter,sans-serif;color:#11241f;padding:32px;max-width:820px;margin:auto}h1{color:#113b31;font-size:20px;margin:0 0 4px}.sub{color:#4b6059;font-size:13px;margin-bottom:20px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px 24px;padding:16px;border:1px solid #dfe6e3;border-radius:10px;margin-bottom:22px;font-size:13px}.grid span{color:#4b6059;display:block;font-size:11.5px}.status{display:inline-block;padding:4px 10px;border-radius:6px;background:#e6f2ee;color:#113b31;font-weight:700;font-size:12px}table{width:100%;border-collapse:collapse;font-size:12.5px}th,td{border:1px solid #dfe6e3;padding:9px 10px;text-align:left}th{background:#f2f6f4;color:#113b31}.foot{margin-top:26px;font-size:11.5px;color:#647871;text-align:right}</style>
+      w.document.write(`<!doctype html><html lang="id"><head><meta charset="utf-8"><title>Bukti ${esc(s.submission_code)} — Bumi Citra Regency</title>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
+        <style>
+          @page { size: A4; margin: 14mm; }
+          * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+          body { font-family: 'Inter', Arial, sans-serif; color: #11241f; background: #f5f7f6; margin: 0; padding: 20px; }
+          .sheet { max-width: 790px; margin: 0 auto; background: #ffffff; border: 1px solid #d7e1dd; border-radius: 10px; padding: 28px 32px; }
+          .letterhead { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-bottom: 16px; border-bottom: 3px solid #113b31; margin-bottom: 20px; }
+          .lh-left { display: flex; align-items: center; gap: 14px; }
+          .lh-logo { width: 64px; height: 64px; object-fit: contain; }
+          .lh-brand h1 { margin: 0; font-size: 20px; font-weight: 800; letter-spacing: 0.04em; color: #113b31; text-transform: uppercase; }
+          .lh-brand p { margin: 3px 0 0; font-size: 12px; color: #4b6059; font-weight: 500; }
+          .lh-right { text-align: right; }
+          .doc-code { font-size: 13px; font-weight: 700; color: #113b31; margin-bottom: 6px; }
+          .st-pill { display: inline-block; padding: 4px 10px; border-radius: 6px; font-size: 10.5px; font-weight: 700; letter-spacing: 0.03em; }
+          .st-ok { background: #e6f2ee; color: #113b31; border: 1px solid #b5d6ca; }
+          .st-proc { background: #f8f1e4; color: #7a5216; border: 1px solid #e5d2af; }
+          .st-rej { background: #fbecec; color: #8f2323; border: 1px solid #eac0c0; }
+          .section-title { font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #113b31; margin: 18px 0 8px; }
+          .info-table { width: 100%; border-collapse: collapse; margin-bottom: 18px; }
+          .info-table td { border: 1px solid #dce5e1; padding: 8px 12px; font-size: 12.5px; vertical-align: top; width: 25%; }
+          .info-table td.lbl { background: #f4f7f6; color: #4b6059; font-weight: 500; width: 19%; }
+          .info-table td.val { font-weight: 600; color: #11241f; width: 31%; }
+          .hist-table { width: 100%; border-collapse: collapse; font-size: 11.5px; margin-bottom: 24px; }
+          .hist-table th { background: #113b31; color: #ffffff; font-weight: 600; padding: 8px 10px; text-align: left; border: 1px solid #113b31; }
+          .hist-table td { border: 1px solid #dce5e1; padding: 8px 10px; vertical-align: top; line-height: 1.4; }
+          .hist-table tbody tr:nth-child(even) td { background: #f8fbfa; }
+          .pill { display: inline-block; padding: 2px 7px; border-radius: 5px; font-size: 10.5px; font-weight: 700; }
+          .dec-ok { background: #e6f2ee; color: #113b31; }
+          .dec-sub { background: #edf2f0; color: #27443c; }
+          .dec-rej { background: #fbecec; color: #8f2323; }
+          .sig-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin-top: 26px; padding-top: 8px; page-break-inside: avoid; }
+          .sig-box { text-align: center; }
+          .sig-role { font-size: 10.5px; font-weight: 600; color: #4b6059; margin-bottom: 48px; }
+          .sig-line { border-bottom: 1px solid #647871; margin: 0 6px 6px; }
+          .sig-name { font-size: 10.5px; font-weight: 600; color: #11241f; }
+          .doc-foot { margin-top: 22px; padding-top: 10px; border-top: 1px dashed #cbd7d2; display: flex; justify-content: space-between; font-size: 10.5px; color: #647871; }
+          @media print {
+            body { background: #ffffff; padding: 0; }
+            .sheet { border: 0; border-radius: 0; padding: 0; max-width: none; }
+          }
+        </style>
         </head><body>
-        <h1>Bumi Citra Regency</h1>
-        <div class="sub">Bukti Pengajuan &amp; Riwayat Approval Unit &middot; ${esc(s.submission_code)}</div>
-        <div class="grid">
-          <div><span>Status</span><div class="status">${esc(stLabel)}</div></div>
-          <div><span>Tanggal Pengajuan</span><strong>${esc(fmtDate(s.submitted_at))}</strong></div>
-          <div><span>Unit Rumah</span><strong>${esc(s.unit_code)}</strong></div>
-          <div><span>Skema Pembayaran</span><strong>${esc(s.payment_method)}</strong></div>
-          <div><span>Pembeli</span><strong>${esc(s.buyer_name)} (${esc(s.buyer_phone)})</strong></div>
-          <div><span>Sales Pengaju</span><strong>${esc(s.sales_name)}</strong></div>
-          <div><span>Harga Pengajuan</span><strong>${esc(rp(s.price))}</strong></div>
-          <div><span>Booking Fee</span><strong>${esc(rp(s.booking_fee))}</strong></div>
+        <div class="sheet">
+          <div class="letterhead">
+            <div class="lh-left">
+              <img src="${esc(logoUrl)}" alt="Logo Bumi Citra Regency" class="lh-logo" />
+              <div class="lh-brand">
+                <h1>Bumi Citra Regency</h1>
+                <p>Bukti Pengajuan &amp; Persetujuan Unit Rumah</p>
+              </div>
+            </div>
+            <div class="lh-right">
+              <div class="doc-code">${esc(s.submission_code)}</div>
+              <div class="st-pill ${stCls}">${esc(stLabel)}</div>
+            </div>
+          </div>
+
+          <div class="section-title">Informasi Pengajuan</div>
+          <table class="info-table">
+            <tr>
+              <td class="lbl">Blok / Unit</td><td class="val">${esc(s.unit_code)}</td>
+              <td class="lbl">Tanggal Pengajuan</td><td class="val">${esc(fmtDate(s.submitted_at))}</td>
+            </tr>
+            <tr>
+              <td class="lbl">Nama Pembeli</td><td class="val">${esc(s.buyer_name)}</td>
+              <td class="lbl">No. Telepon</td><td class="val">${esc(s.buyer_phone)}</td>
+            </tr>
+            <tr>
+              <td class="lbl">Sales Pengaju</td><td class="val">${esc(s.sales_name)}</td>
+              <td class="lbl">Cara Bayar</td><td class="val">${esc(s.payment_method)}</td>
+            </tr>
+            <tr>
+              <td class="lbl">Periode</td><td class="val">${esc(s.periode_label || '-')}</td>
+              <td class="lbl">Jatuh Tempo</td><td class="val">${esc(s.due_date_note || '-')}</td>
+            </tr>
+            <tr>
+              <td class="lbl">Nilai Jual</td><td class="val">${esc(rp(s.price))}</td>
+              <td class="lbl">Booking Fee</td><td class="val">${esc(rp(s.booking_fee))}</td>
+            </tr>
+          </table>
+
+          <div class="section-title">Riwayat Persetujuan &amp; Catatan</div>
+          <table class="hist-table">
+            <thead>
+              <tr>
+                <th style="width:36px;text-align:center">No.</th>
+                <th style="width:120px">Tahap</th>
+                <th style="width:140px">Oleh</th>
+                <th style="width:86px">Keputusan</th>
+                <th>Catatan</th>
+                <th style="width:125px">Waktu</th>
+              </tr>
+            </thead>
+            <tbody>${rows}</tbody>
+          </table>
+
+          <div class="section-title">Pengesahan</div>
+          <div class="sig-grid">${sigCols}</div>
+
+          <div class="doc-foot">
+            <span>Dokumen resmi sistem CRM Bumi Citra Regency</span>
+            <span>Dicetak pada: ${esc(printedAt)}</span>
+          </div>
         </div>
-        <h2 style="font-size:14px;color:#113b31;margin:0 0 8px">Riwayat Approval &amp; Catatan</h2>
-        <table><thead><tr><th>Tahap</th><th>Oleh</th><th>Keputusan</th><th>Catatan</th><th>Waktu</th></tr></thead><tbody>${rows}</tbody></table>
-        <div class="foot">Dicetak pada ${esc(fmtDate(new Date().toISOString()))}</div>
-        <script>window.onload=()=>window.print()<\/script></body></html>`);
+        <script>
+          window.onload = function () {
+            var img = document.querySelector('.lh-logo');
+            if (img && !img.complete) {
+              img.onload = img.onerror = function () { setTimeout(function () { window.print(); }, 150); };
+            } else {
+              setTimeout(function () { window.print(); }, 150);
+            }
+          };
+        <\/script></body></html>`);
       w.document.close();
     } catch (e) {
       toast(e.message, true);
@@ -1969,6 +2289,8 @@
     closeModal,
     toggleFieldPw,
     setDashPage,
+    onDashPeriodChange,
+    onDashManualDate,
     applyDashDateFilter,
     resetDashDateFilter,
     onSubSearch,

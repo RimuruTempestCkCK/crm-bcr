@@ -130,13 +130,12 @@
             <button type="button" class="icon-btn" onclick="BCR.toggleTheme()" aria-label="Ganti tema terang/gelap" title="Ganti tema">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
             </button>
-            <a href="<?= base_url('logout') ?>" class="btn btn--ghost btn--sm bcr-logout-btn" title="Keluar dari sistem" aria-label="Keluar">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <a href="<?= base_url('logout') ?>" class="icon-btn bcr-logout-btn" title="Keluar" aria-label="Keluar">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
                 <polyline points="16 17 21 12 16 7"/>
                 <line x1="21" y1="12" x2="9" y2="12"/>
               </svg>
-              <span>Keluar</span>
             </a>
           </div>
         </header>

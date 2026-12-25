@@ -7,6 +7,7 @@
 ?>
 <div class="bcr-page-title">
   <h1>Ganti Password</h1>
+  <p class="bcr-page-sub">Perbarui kata sandi akun Anda secara berkala.</p>
 </div>
 
 <div class="grid form-examples">

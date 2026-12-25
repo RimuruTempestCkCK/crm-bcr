@@ -3,16 +3,31 @@
 <?= $this->section('content') ?>
 <div class="bcr-page-title">
   <h1>Dashboard</h1>
+  <p class="bcr-page-sub">Ringkasan pengajuan dan persetujuan unit rumah.</p>
 </div>
 
 <div class="grid bcr-dash-grid">
   <section class="col-12">
     <form class="bcr-date-filter" onsubmit="BCR.applyDashDateFilter(event)">
-      <input type="date" id="dash-date-from" class="input" aria-label="Dari tanggal" />
-      <span class="bcr-date-sep">&ndash;</span>
-      <input type="date" id="dash-date-to" class="input" aria-label="Sampai tanggal" />
-      <button type="submit" class="btn btn--primary btn--sm">Filter</button>
-      <button type="button" class="btn btn--ghost btn--sm" onclick="BCR.resetDashDateFilter()">Reset</button>
+      <select id="dash-period" class="select bcr-period-select" aria-label="Pilih periode" onchange="BCR.onDashPeriodChange(this.value)">
+        <option value="d">Hari ini</option>
+        <option value="w">Minggu ini</option>
+        <option value="2w">Minggu lalu</option>
+        <option value="m">Bulan ini</option>
+        <option value="1m">Bulan lalu</option>
+        <option value="1mnow">Bulan lalu sd saat ini</option>
+        <option value="3m">3 Bulan lalu sd saat ini</option>
+        <option value="6m">6 Bulan lalu sd saat ini</option>
+        <option value="y" selected>Tahun ini</option>
+        <option value="1y">Tahun lalu</option>
+        <option value="r">Custom Tanggal</option>
+      </select>
+      <span id="dash-custom-dates" class="bcr-custom-dates" hidden>
+        <input type="date" id="dash-date-from" class="input" aria-label="Dari tanggal" onchange="BCR.onDashManualDate()" />
+        <span class="bcr-date-sep">&ndash;</span>
+        <input type="date" id="dash-date-to" class="input" aria-label="Sampai tanggal" onchange="BCR.onDashManualDate()" />
+        <button type="submit" class="btn btn--primary btn--sm">Terapkan</button>
+      </span>
     </form>
   </section>
 
@@ -25,10 +40,10 @@
 
   <section class="col-12 card bcr-chart-card" aria-labelledby="chart-line-title">
     <div class="card-head">
-      <h2 class="card-title" id="chart-line-title">Tren Pengajuan &amp; Persetujuan</h2>
+      <h2 class="card-title" id="chart-line-title">Tren Pengajuan &amp; Penjualan</h2>
       <div class="bcr-line-legend">
         <span><i style="background:#113B31"></i>Pengajuan</span>
-        <span><i style="background:#4f8b75"></i>Disetujui</span>
+        <span><i style="background:#10B981"></i>Terjual</span>
       </div>
     </div>
     <div id="chart-line-wrap" class="bcr-line-wrap"></div>

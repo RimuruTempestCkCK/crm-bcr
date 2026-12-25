@@ -3,25 +3,7 @@
 <?= $this->section('content') ?>
 <div class="bcr-page-title">
   <h1>Log Sistem</h1>
-</div>
-
-<div class="bcr-stat-strip" role="region" aria-label="Ringkasan log harian" style="margin-bottom:16px">
-  <div class="bcr-stat-item">
-    <span>Total Log</span>
-    <strong id="log-cnt-total">0</strong>
-  </div>
-  <div class="bcr-stat-item">
-    <span>Error</span>
-    <strong id="log-cnt-error" style="color:#991b1b">0</strong>
-  </div>
-  <div class="bcr-stat-item">
-    <span>Warning</span>
-    <strong id="log-cnt-warning" style="color:#92400e">0</strong>
-  </div>
-  <div class="bcr-stat-item">
-    <span>Info</span>
-    <strong id="log-cnt-info" style="color:#113b31">0</strong>
-  </div>
+  <p class="bcr-page-sub">Catatan aktivitas pengguna, perubahan data, dan error harian.</p>
 </div>
 
 <div class="grid">

@@ -3,6 +3,7 @@
 <?= $this->section('content') ?>
 <div class="bcr-page-title">
   <h1>Kelola Data User</h1>
+  <p class="bcr-page-sub">Atur akun login, role akses, dan kata sandi pengguna.</p>
 </div>
 
 <div class="grid">

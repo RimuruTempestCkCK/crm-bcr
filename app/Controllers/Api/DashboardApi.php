@@ -24,6 +24,18 @@ class DashboardApi extends BaseApiController
         if ($dateTo !== '' && ! preg_match('/^\d{4}-\d{2}-\d{2}$/', $dateTo)) {
             $dateTo = '';
         }
+        if ($dateFrom !== '' && $dateTo !== '' && $dateFrom > $dateTo) {
+            [$dateFrom, $dateTo] = [$dateTo, $dateFrom];
+        }
+
+        // Default to current year if neither date is provided
+        $endDate   = $dateTo !== '' ? $dateTo : date('Y-m-d');
+        $startDate = $dateFrom !== '' ? $dateFrom : date('Y-01-01', strtotime($endDate));
+        if ($startDate > $endDate) {
+            [$startDate, $endDate] = [$endDate, $startDate];
+        }
+        $dateFrom = $startDate;
+        $dateTo   = $endDate;
 
         $subModel  = new SubmissionModel();
         $unitModel = new UnitModel();
@@ -36,17 +48,10 @@ class DashboardApi extends BaseApiController
             ));
         }
 
-        // Filter by submitted_at date range when provided
+        // Filter by submitted_at date range
         $visibleSubs = array_values(array_filter($allSubs, static function (array $s) use ($dateFrom, $dateTo): bool {
             $d = ! empty($s['submitted_at']) ? substr((string) $s['submitted_at'], 0, 10) : substr((string) ($s['created_at'] ?? ''), 0, 10);
-            if ($dateFrom !== '' && $d < $dateFrom) {
-                return false;
-            }
-            if ($dateTo !== '' && $d > $dateTo) {
-                return false;
-            }
-
-            return true;
+            return $d >= $dateFrom && $d <= $dateTo;
         }));
 
         $total    = count($visibleSubs);
@@ -70,23 +75,36 @@ class DashboardApi extends BaseApiController
             }
         }
 
-        // Build Line Chart trend series (last 7 days by default, or selected range up to 31 days; monthly if > 31 days)
-        $endDate   = $dateTo !== '' ? $dateTo : date('Y-m-d');
-        $startDate = $dateFrom !== '' ? $dateFrom : date('Y-m-d', strtotime($endDate . ' -6 days'));
-        if ($startDate > $endDate) {
-            [$startDate, $endDate] = [$endDate, $startDate];
-        }
-
+        // Build Line Chart trend series (daily if <= 31 days; monthly if > 31 days)
         $startTs = strtotime($startDate);
         $endTs   = strtotime($endDate);
         $diffDay = (int) round(($endTs - $startTs) / 86400);
         $trend   = [];
+        $soldTotal = $approved;
+        $soldRevenue = 0;
+        foreach ($visibleSubs as $s) {
+            if (($s['status'] ?? '') === 'Approved') {
+                $soldRevenue += (int) ($s['price'] ?? 0);
+            }
+        }
+
+        $linkedSubIds = [];
+        $contracts    = [];
+        $db           = \Config\Database::connect();
+        if (! $this->isSales() && $db->tableExists('sale_contracts')) {
+            $contracts = $db->table('sale_contracts')->get()->getResultArray();
+            foreach ($contracts as $c) {
+                if (! empty($c['submission_id'])) {
+                    $linkedSubIds[(int) $c['submission_id']] = true;
+                }
+            }
+        }
 
         if ($diffDay <= 31) {
             $buckets = [];
             for ($t = $startTs; $t <= $endTs; $t += 86400) {
                 $k           = date('Y-m-d', $t);
-                $buckets[$k] = ['label' => date('d M', $t), 'submitted' => 0, 'approved' => 0];
+                $buckets[$k] = ['label' => date('d M', $t), 'submitted' => 0, 'approved' => 0, 'revenue' => 0];
             }
             foreach ($visibleSubs as $s) {
                 $k = ! empty($s['submitted_at']) ? substr((string) $s['submitted_at'], 0, 10) : substr((string) ($s['created_at'] ?? ''), 0, 10);
@@ -94,6 +112,7 @@ class DashboardApi extends BaseApiController
                     $buckets[$k]['submitted']++;
                     if (($s['status'] ?? '') === 'Approved') {
                         $buckets[$k]['approved']++;
+                        $buckets[$k]['revenue'] += (int) ($s['price'] ?? 0);
                     }
                 }
             }
@@ -104,7 +123,7 @@ class DashboardApi extends BaseApiController
             $last    = strtotime(date('Y-m-01', $endTs));
             while ($cur <= $last) {
                 $k           = date('Y-m', $cur);
-                $buckets[$k] = ['label' => date('M y', $cur), 'submitted' => 0, 'approved' => 0];
+                $buckets[$k] = ['label' => date('M y', $cur), 'submitted' => 0, 'approved' => 0, 'revenue' => 0];
                 $cur         = strtotime('+1 month', $cur);
             }
             foreach ($visibleSubs as $s) {
@@ -113,7 +132,22 @@ class DashboardApi extends BaseApiController
                     $buckets[$k]['submitted']++;
                     if (($s['status'] ?? '') === 'Approved') {
                         $buckets[$k]['approved']++;
+                        $buckets[$k]['revenue'] += (int) ($s['price'] ?? 0);
                     }
+                }
+            }
+            // Include finalized sale_contracts (not already linked to a submission) for non-Sales roles on monthly view
+            foreach ($contracts as $c) {
+                if (! empty($c['submission_id']) && isset($linkedSubIds[(int) $c['submission_id']])) {
+                    continue;
+                }
+                $mk = $this->parsePeriodMonth((string) ($c['periode'] ?? ''));
+                if ($mk !== null && isset($buckets[$mk])) {
+                    $price = (int) ($c['price'] ?? 0);
+                    $buckets[$mk]['approved']++;
+                    $buckets[$mk]['revenue'] += $price;
+                    $soldTotal++;
+                    $soldRevenue += $price;
                 }
             }
             $trend = array_values($buckets);
@@ -151,12 +185,44 @@ class DashboardApi extends BaseApiController
                 'submissions_pending'  => $pending,
                 'submissions_approved' => $approved,
                 'submissions_rejected' => $rejected,
+                'sold_total'           => $soldTotal,
+                'sold_revenue'         => $soldRevenue,
                 'my_queue'             => $myQueue,
                 'units_total'          => $unitTotal,
                 'units_available'      => $unitAvail,
             ],
-            'trend'  => $trend,
-            'recent' => $visibleSubs,
+            'trend_mode' => $diffDay <= 31 ? 'day' : 'month',
+            'date_from'  => $dateFrom,
+            'date_to'    => $dateTo,
+            'trend'      => $trend,
+            'recent'     => $visibleSubs,
         ]);
+    }
+
+    private function parsePeriodMonth(string $raw): ?string
+    {
+        $raw = strtolower(trim($raw));
+        if ($raw === '') {
+            return null;
+        }
+        $map = [
+            'januari'  => 'january',
+            'februari' => 'february',
+            'maret'    => 'march',
+            'mei'      => 'may',
+            'juni'     => 'june',
+            'juli'     => 'july',
+            'agustus'  => 'august',
+            'oktober'  => 'october',
+            'desember' => 'december',
+            'agt'      => 'aug',
+            'ags'      => 'aug',
+            'okt'      => 'oct',
+            'des'      => 'dec',
+        ];
+        $norm = strtr($raw, $map);
+        $ts   = strtotime('1 ' . $norm);
+
+        return $ts !== false ? date('Y-m', $ts) : null;
     }
 }

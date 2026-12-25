@@ -3,6 +3,7 @@
 <?= $this->section('content') ?>
 <div class="bcr-page-title">
   <h1>Pengajuan &amp; Approval</h1>
+  <p class="bcr-page-sub">Pantau proses pengajuan unit dan riwayat persetujuan berjenjang.</p>
 </div>
 
 <div class="grid">

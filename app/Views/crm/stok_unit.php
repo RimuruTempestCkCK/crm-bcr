@@ -3,6 +3,7 @@
 <?= $this->section('content') ?>
 <div class="bcr-page-title">
   <h1>Stok Rumah</h1>
+  <p class="bcr-page-sub">Denah interaktif ketersediaan dan status kavling Bumi Citra Regency.</p>
 </div>
 
 <div class="bcr-mp-controls">
