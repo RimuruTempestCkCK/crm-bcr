@@ -12,6 +12,12 @@
 
 <div class="grid form-examples">
   <section class="col-6 card profile-card">
+    <div class="card-head" style="padding:0 0 14px;margin-bottom:14px;border-bottom:1px solid var(--border-soft)">
+      <div>
+        <h2 class="card-title">Keamanan Akun</h2>
+        <p class="bcr-page-sub" style="margin-top:2px">Gunakan kata sandi minimal 4 karakter dan hindari memakai ulang password lama.</p>
+      </div>
+    </div>
     <form id="change-pass-form" onsubmit="BCR.submitChangePassword(event)">
       <div class="form-grid" style="grid-template-columns:1fr">
         <div class="field">

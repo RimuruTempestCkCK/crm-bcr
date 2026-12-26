@@ -1,41 +1,40 @@
 <?= $this->extend('layouts/main') ?>
 
 <?= $this->section('content') ?>
-<div class="bcr-page-title">
-  <h1>Dashboard</h1>
-  <p class="bcr-page-sub">Ringkasan pengajuan dan persetujuan unit rumah.</p>
+<div class="bcr-page-head">
+  <div class="bcr-page-title">
+    <h1>Dashboard</h1>
+    <p class="bcr-page-sub">Ringkasan pengajuan dan persetujuan unit rumah.</p>
+  </div>
+  <form class="bcr-date-filter" onsubmit="BCR.applyDashDateFilter(event)">
+    <select id="dash-period" class="select bcr-period-select" aria-label="Pilih periode" onchange="BCR.onDashPeriodChange(this.value)">
+      <option value="d">Hari ini</option>
+      <option value="w">Minggu ini</option>
+      <option value="2w">Minggu lalu</option>
+      <option value="m">Bulan ini</option>
+      <option value="1m">Bulan lalu</option>
+      <option value="1mnow">Bulan lalu sd saat ini</option>
+      <option value="3m">3 Bulan lalu sd saat ini</option>
+      <option value="6m">6 Bulan lalu sd saat ini</option>
+      <option value="y" selected>Tahun ini</option>
+      <option value="1y">Tahun lalu</option>
+      <option value="r">Custom Tanggal</option>
+    </select>
+    <span id="dash-custom-dates" class="bcr-custom-dates" hidden>
+      <input type="date" id="dash-date-from" class="input" aria-label="Dari tanggal" onchange="BCR.onDashManualDate()" />
+      <span class="bcr-date-sep">&ndash;</span>
+      <input type="date" id="dash-date-to" class="input" aria-label="Sampai tanggal" onchange="BCR.onDashManualDate()" />
+      <button type="submit" class="btn btn--primary btn--sm">Terapkan</button>
+    </span>
+  </form>
 </div>
 
 <div class="grid bcr-dash-grid">
-  <section class="col-12">
-    <form class="bcr-date-filter" onsubmit="BCR.applyDashDateFilter(event)">
-      <select id="dash-period" class="select bcr-period-select" aria-label="Pilih periode" onchange="BCR.onDashPeriodChange(this.value)">
-        <option value="d">Hari ini</option>
-        <option value="w">Minggu ini</option>
-        <option value="2w">Minggu lalu</option>
-        <option value="m">Bulan ini</option>
-        <option value="1m">Bulan lalu</option>
-        <option value="1mnow">Bulan lalu sd saat ini</option>
-        <option value="3m">3 Bulan lalu sd saat ini</option>
-        <option value="6m">6 Bulan lalu sd saat ini</option>
-        <option value="y" selected>Tahun ini</option>
-        <option value="1y">Tahun lalu</option>
-        <option value="r">Custom Tanggal</option>
-      </select>
-      <span id="dash-custom-dates" class="bcr-custom-dates" hidden>
-        <input type="date" id="dash-date-from" class="input" aria-label="Dari tanggal" onchange="BCR.onDashManualDate()" />
-        <span class="bcr-date-sep">&ndash;</span>
-        <input type="date" id="dash-date-to" class="input" aria-label="Sampai tanggal" onchange="BCR.onDashManualDate()" />
-        <button type="submit" class="btn btn--primary btn--sm">Terapkan</button>
-      </span>
-    </form>
-  </section>
-
   <section class="bcr-stat-strip col-12" id="dash-kpis" aria-label="Ringkasan">
-    <div class="bcr-stat-item"><span>Total</span><strong>&mdash;</strong></div>
-    <div class="bcr-stat-item"><span>Diproses</span><strong>&mdash;</strong></div>
-    <div class="bcr-stat-item"><span>Disetujui</span><strong>&mdash;</strong></div>
-    <div class="bcr-stat-item"><span>Ditolak</span><strong>&mdash;</strong></div>
+    <div class="bcr-stat-item is-primary"><span>Total</span><strong>-</strong></div>
+    <div class="bcr-stat-item"><span>Diproses</span><strong>-</strong></div>
+    <div class="bcr-stat-item"><span>Disetujui</span><strong>-</strong></div>
+    <div class="bcr-stat-item"><span>Ditolak</span><strong>-</strong></div>
   </section>
 
   <section class="col-12 card bcr-chart-card" aria-labelledby="chart-line-title">

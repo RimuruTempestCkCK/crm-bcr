@@ -34,6 +34,9 @@
             src="<?= base_url('logo-bcr.png') ?>?v=<?= @filemtime(FCPATH . 'logo-bcr.png') ?: 1 ?>"
             alt="Logo Bumi Citra Regency"
             class="bcr-auth-logo-lg"
+            width="1280"
+            height="1280"
+            fetchpriority="high"
           />
           <div class="bcr-auth-crm-title">CRM</div>
           <p class="bcr-auth-crm-sub">Customer Relationship Management</p>
@@ -47,19 +50,19 @@
           <p class="sub">Masukkan username dan kata sandi Anda.</p>
 
           <?php if (session()->getFlashdata('error')): ?>
-            <p class="auth-notice" role="alert" style="font-size:13.5px;font-weight:500;line-height:1.45;border-radius:10px;padding:12px 14px;color:#991b1b;border:1px solid #fecaca;background:#fef2f2">
+            <p class="auth-notice auth-notice--error" role="alert">
               <?= esc(session()->getFlashdata('error')) ?>
             </p>
           <?php endif; ?>
 
           <?php if (session()->getFlashdata('success')): ?>
-            <p class="auth-notice" role="status" style="font-size:13.5px;font-weight:500;line-height:1.45;border-radius:10px;padding:12px 14px;color:#113b31;border:1px solid #b7dcc9;background:#e6f4ee">
+            <p class="auth-notice auth-notice--success" role="status">
               <?= esc(session()->getFlashdata('success')) ?>
             </p>
           <?php endif; ?>
 
           <?php if (session()->getFlashdata('errors')): ?>
-            <div class="auth-notice" role="alert" style="font-size:13.5px;font-weight:500;line-height:1.45;border-radius:10px;padding:12px 14px;color:#991b1b;border:1px solid #fecaca;background:#fef2f2">
+            <div class="auth-notice auth-notice--error" role="alert">
               <?php foreach ((array) session()->getFlashdata('errors') as $err): ?>
                 <div><?= esc($err) ?></div>
               <?php endforeach; ?>

@@ -1,9 +1,23 @@
 <?= $this->extend('layouts/main') ?>
 
 <?= $this->section('content') ?>
-<div class="bcr-page-title">
-  <h1>Pengajuan &amp; Approval</h1>
-  <p class="bcr-page-sub">Pantau proses pengajuan unit dan riwayat persetujuan berjenjang.</p>
+<div class="bcr-page-head">
+  <div class="bcr-page-title">
+    <h1>Pengajuan &amp; Approval</h1>
+    <p class="bcr-page-sub">Pantau proses pengajuan unit dan riwayat persetujuan berjenjang.</p>
+  </div>
+  <div class="bcr-toolbar-actions">
+    <a class="btn btn--ghost" href="<?= base_url('api/submissions/export') ?>">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5"/><path d="M12 15V3"/></svg>
+      Export Excel
+    </a>
+    <?php if (session('user_role') === 'Sales'): ?>
+      <button type="button" class="btn btn--primary" onclick="BCR.openNewSubmission()">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+        Buat Pengajuan
+      </button>
+    <?php endif; ?>
+  </div>
 </div>
 
 <div class="grid">
@@ -11,8 +25,8 @@
     <div class="bcr-card-toolbar">
       <div class="orders-toolbar">
         <div class="field bcr-search-field">
-          <span class="ico-left"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg></span>
-          <input type="search" id="sub-search" class="input" placeholder="Cari kode, unit, pembeli, sales..." oninput="BCR.onSubSearch()" />
+          <span class="ico-left" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg></span>
+          <input type="search" id="sub-search" class="input" aria-label="Cari pengajuan" placeholder="Cari kode, unit, pembeli, sales..." oninput="BCR.onSubSearch()" />
         </div>
         <select class="select" id="sub-status-select" aria-label="Filter status" onchange="BCR.setSubFilter(this.value)">
           <option value="all">Semua status</option>
@@ -24,18 +38,6 @@
           <option value="Rejected">Ditolak</option>
         </select>
         <button type="button" class="btn btn--ghost" onclick="BCR.resetSubFilter()">Reset</button>
-      </div>
-      <div class="bcr-toolbar-actions">
-        <a class="btn btn--ghost" href="<?= base_url('api/submissions/export') ?>">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5"/><path d="M12 15V3"/></svg>
-          Export Excel
-        </a>
-        <?php if (session('user_role') === 'Sales'): ?>
-          <button type="button" class="btn btn--primary" onclick="BCR.openNewSubmission()">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
-            Buat Pengajuan
-          </button>
-        <?php endif; ?>
       </div>
     </div>
 

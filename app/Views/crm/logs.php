@@ -1,17 +1,22 @@
 <?= $this->extend('layouts/main') ?>
 
 <?= $this->section('content') ?>
-<div class="bcr-page-title">
-  <h1>Log Sistem</h1>
-  <p class="bcr-page-sub">Catatan aktivitas pengguna, perubahan data, dan error harian.</p>
+<div class="bcr-page-head">
+  <div class="bcr-page-title">
+    <h1>Log Sistem</h1>
+    <p class="bcr-page-sub">Catatan aktivitas pengguna, perubahan data, dan error harian.</p>
+  </div>
+  <div class="bcr-toolbar-actions">
+    <button type="button" class="btn btn--ghost" onclick="BCR.loadLogs()">Refresh</button>
+  </div>
 </div>
 
 <div class="grid">
   <section class="col-12 card">
     <div class="bcr-log-toolbar">
       <div class="field bcr-search-field bcr-log-search">
-        <span class="ico-left"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg></span>
-        <input type="search" id="log-search" class="input" placeholder="Cari pesan, aksi, user..." oninput="BCR.onLogSearch()" />
+        <span class="ico-left" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg></span>
+        <input type="search" id="log-search" class="input" aria-label="Cari log sistem" placeholder="Cari pesan, aksi, user..." oninput="BCR.onLogSearch()" />
       </div>
       <input type="date" class="input" id="log-date-select" value="<?= date('Y-m-d') ?>" aria-label="Pilih tanggal log" onchange="BCR.loadLogs()" />
       <select class="select" id="log-level-select" aria-label="Filter level" onchange="BCR.loadLogs()">
@@ -31,7 +36,6 @@
         <option value="DATABASE">Database</option>
         <option value="SYSTEM">System / Error</option>
       </select>
-      <button type="button" class="btn btn--ghost" onclick="BCR.loadLogs()">Refresh</button>
     </div>
 
     <div class="table-scroll" tabindex="0" role="region" aria-label="Tabel log sistem harian">

@@ -115,11 +115,16 @@
   }
 
   function menu(open) {
-    document.body.classList.toggle('has-drawer-open', Boolean(open));
+    const isOpen = Boolean(open);
+    document.body.classList.toggle('has-drawer-open', isOpen);
+    const btn = document.getElementById('bcr-menu-btn');
+    if (btn) btn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
   }
 
   function toggleSidebar() {
     const collapsed = document.body.classList.toggle('has-sidebar-collapsed');
+    const btn = document.getElementById('bcr-collapse-btn');
+    if (btn) btn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
     try {
       localStorage.setItem('bcr-sidebar-collapsed', collapsed ? '1' : '0');
     } catch (e) {}
@@ -305,7 +310,7 @@
 
       document.getElementById('dash-kpis').innerHTML = stats
         .map(
-          (c) => `<div class="bcr-stat-item"><span>${esc(c.label)}</span><strong>${esc(c.val)}</strong></div>`
+          (c, i) => `<div class="bcr-stat-item${i === 0 ? ' is-primary' : ''}"><span>${esc(c.label)}</span><strong>${esc(c.val)}</strong></div>`
         )
         .join('');
 
@@ -422,7 +427,7 @@
     if (!wrap) return;
     lastTrendPoints = points || [];
     if (!points || points.length === 0) {
-      wrap.innerHTML = `<div class="bcr-empty">Belum ada data pada rentang tanggal ini.</div>`;
+      wrap.innerHTML = `<div class="bcr-empty">Belum ada pengajuan atau penjualan pada rentang tanggal ini. Coba pilih periode lain.</div>`;
       return;
     }
 
@@ -582,7 +587,7 @@
     renderPagination('dash-pagination', pg, 'setDashPage');
 
     if (pg.rows.length === 0) {
-      tbody.innerHTML = `<tr><td colspan="7" class="bcr-empty">Belum ada pengajuan.</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="7" class="bcr-empty">Belum ada pengajuan pada periode ini. Ubah filter periode untuk melihat data lain.</td></tr>`;
       return;
     }
     tbody.innerHTML = pg.rows
@@ -663,7 +668,7 @@
     renderPagination('sub-pagination', pg, 'setSubPage');
 
     if (pg.rows.length === 0) {
-      tbody.innerHTML = `<tr><td colspan="8" class="bcr-empty">Tidak ada data pengajuan.</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="8" class="bcr-empty">Tidak ada pengajuan yang cocok dengan filter saat ini. Klik Reset untuk menampilkan semua data.</td></tr>`;
       return;
     }
 
@@ -700,7 +705,7 @@
       const opts = available
         .map(
           (u) =>
-            `<option value="${u.id}" data-price="${u.base_price}" ${Number(preselectUnitId) === Number(u.id) ? 'selected' : ''}>${esc(u.code)} — ${esc(u.cluster_name)} (${esc(u.unit_type)}) · ${esc(rp(u.base_price))}</option>`
+            `<option value="${u.id}" data-price="${u.base_price}" ${Number(preselectUnitId) === Number(u.id) ? 'selected' : ''}>${esc(u.code)} - ${esc(u.cluster_name)} (${esc(u.unit_type)}) · ${esc(rp(u.base_price))}</option>`
         )
         .join('');
       const firstUnit = available.find((u) => Number(u.id) === Number(preselectUnitId)) || available[0];
@@ -828,7 +833,7 @@
       const decisionHtml = s.can_decide
         ? `
           <div class="bcr-decision">
-            <strong>Keputusan Tahap ${esc(s.current_stage)} — ${esc(s.stage_label)}</strong>
+            <strong>Keputusan Tahap ${esc(s.current_stage)}: ${esc(s.stage_label)}</strong>
             <div class="field">
               <label class="field-label" for="dec_note">Catatan (wajib jika menolak)</label>
               <textarea id="dec_note" class="textarea" placeholder="Tulis catatan..."></textarea>
@@ -1378,7 +1383,7 @@
               ${
                 String(u.status).toLowerCase() === 'tersedia'
                   ? `<button type="button" class="btn btn--primary btn--sm" onclick="BCR.openNewSubmission(${u.id})">Ajukan</button>`
-                  : `<span style="color:var(--t-muted)">&mdash;</span>`
+                  : `<span style="color:var(--t-muted)">-</span>`
               }
             </td>`;
         }
@@ -1550,7 +1555,7 @@
     renderPagination('user-pagination', pg, 'setUserPage');
 
     if (pg.rows.length === 0) {
-      tbody.innerHTML = `<tr><td colspan="5" class="bcr-empty">Tidak ada data user.</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="5" class="bcr-empty">Tidak ada user yang cocok dengan pencarian atau filter role. Klik Reset untuk melihat semua user.</td></tr>`;
       return;
     }
 
@@ -1784,7 +1789,7 @@
         toast('Popup diblokir browser. Izinkan popup untuk mencetak.', true);
         return;
       }
-      w.document.write(`<!doctype html><html lang="id"><head><meta charset="utf-8"><title>Bukti ${esc(s.submission_code)} — Bumi Citra Regency</title>
+      w.document.write(`<!doctype html><html lang="id"><head><meta charset="utf-8"><title>Bukti ${esc(s.submission_code)} - Bumi Citra Regency</title>
         <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
         <style>
           @page { size: A4; margin: 14mm; }
@@ -1910,8 +1915,13 @@
   // ------------------------------------------------------------------
   function setRekapMode(mode) {
     state.rekapMode = mode === 'matrix' ? 'matrix' : 'summary';
-    document.getElementById('rk-tab-summary')?.classList.toggle('is-active', state.rekapMode === 'summary');
-    document.getElementById('rk-tab-matrix')?.classList.toggle('is-active', state.rekapMode === 'matrix');
+    const sumTab = document.getElementById('rk-tab-summary');
+    const matTab = document.getElementById('rk-tab-matrix');
+    const isSummary = state.rekapMode === 'summary';
+    sumTab?.classList.toggle('is-active', isSummary);
+    sumTab?.setAttribute('aria-selected', isSummary ? 'true' : 'false');
+    matTab?.classList.toggle('is-active', !isSummary);
+    matTab?.setAttribute('aria-selected', !isSummary ? 'true' : 'false');
     renderRekap();
   }
 
@@ -2117,7 +2127,7 @@
               .join('');
 
       openModal(
-        `Jadwal Pembayaran — ${c.unit_code}`,
+        `Jadwal Pembayaran: ${c.unit_code}`,
         `
         <div class="bcr-info-grid">
           <div class="bcr-info-item"><span>Blok / Unit</span><b>${esc(c.unit_code)}</b></div>
@@ -2260,7 +2270,7 @@
     renderPagination('log-pagination', pg, 'setLogPage');
 
     if (pg.rows.length === 0) {
-      tbody.innerHTML = `<tr><td colspan="5" class="bcr-empty">Tidak ada log pada tanggal / filter ini.</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="5" class="bcr-empty">Tidak ada log pada tanggal atau filter ini. Coba ubah tanggal, level, atau kategori log.</td></tr>`;
       return;
     }
 

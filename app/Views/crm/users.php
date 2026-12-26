@@ -1,9 +1,17 @@
 <?= $this->extend('layouts/main') ?>
 
 <?= $this->section('content') ?>
-<div class="bcr-page-title">
-  <h1>Kelola Data User</h1>
-  <p class="bcr-page-sub">Atur akun login, role akses, dan kata sandi pengguna.</p>
+<div class="bcr-page-head">
+  <div class="bcr-page-title">
+    <h1>Kelola Data User</h1>
+    <p class="bcr-page-sub">Atur akun login, role akses, dan kata sandi pengguna.</p>
+  </div>
+  <div class="bcr-toolbar-actions">
+    <button type="button" class="btn btn--primary" onclick="BCR.openUserForm()">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+      Tambah User
+    </button>
+  </div>
 </div>
 
 <div class="grid">
@@ -11,8 +19,8 @@
     <div class="bcr-card-toolbar">
       <div class="orders-toolbar">
         <div class="field bcr-search-field">
-          <span class="ico-left"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg></span>
-          <input type="search" id="user-search" class="input" placeholder="Cari nama atau username..." oninput="BCR.onUserSearch()" />
+          <span class="ico-left" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg></span>
+          <input type="search" id="user-search" class="input" aria-label="Cari user" placeholder="Cari nama atau username..." oninput="BCR.onUserSearch()" />
         </div>
         <select class="select" id="user-role-select" aria-label="Filter role" onchange="BCR.setUserFilter(this.value)">
           <option value="all">Semua role</option>
@@ -23,12 +31,6 @@
           <option value="DM">Direktur Marketing (DM)</option>
         </select>
         <button type="button" class="btn btn--ghost" onclick="BCR.resetUserFilter()">Reset</button>
-      </div>
-      <div class="bcr-toolbar-actions">
-        <button type="button" class="btn btn--primary" onclick="BCR.openUserForm()">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
-          Tambah User
-        </button>
       </div>
     </div>
 

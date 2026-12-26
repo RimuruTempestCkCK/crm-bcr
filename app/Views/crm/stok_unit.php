@@ -9,8 +9,8 @@
 <div class="bcr-mp-controls">
   <div class="bcr-mp-filters">
     <div class="field bcr-search-field">
-      <span class="ico-left"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg></span>
-      <input type="search" id="unit-search" class="input" placeholder="Cari kode, blok, tipe..." oninput="BCR.onUnitSearch()" />
+      <span class="ico-left" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg></span>
+      <input type="search" id="unit-search" class="input" aria-label="Cari unit rumah" placeholder="Cari kode, blok, tipe..." oninput="BCR.onUnitSearch()" />
     </div>
     <select class="select" id="unit-status-select" aria-label="Filter status" onchange="BCR.setUnitFilter(this.value)">
       <option value="all">Semua status</option>

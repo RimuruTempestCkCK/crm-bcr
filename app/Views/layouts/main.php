@@ -73,55 +73,71 @@
           </button>
         </div>
 
-        <nav class="nav-section" aria-label="Menu">
-          <div class="nav-label">Menu</div>
+        <nav class="nav-section" aria-label="Operasional">
+          <div class="nav-label">Operasional</div>
           <a href="<?= base_url($rolePrefix . '/dashboard') ?>" title="Dashboard" class="nav-link<?= $active === 'dashboard' ? ' is-active' : '' ?>"<?= $active === 'dashboard' ? ' aria-current="page"' : '' ?>>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/></svg>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/></svg>
             <span>Dashboard</span>
           </a>
           <a href="<?= base_url($rolePrefix . '/pengajuan') ?>" title="Pengajuan & Approval" class="nav-link<?= $active === 'pengajuan' ? ' is-active' : '' ?>"<?= $active === 'pengajuan' ? ' aria-current="page"' : '' ?>>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
             <span>Pengajuan &amp; Approval</span>
           </a>
           <a href="<?= base_url($rolePrefix . '/stok-unit') ?>" title="Stok Rumah" class="nav-link<?= $active === 'stok-unit' ? ' is-active' : '' ?>"<?= $active === 'stok-unit' ? ' aria-current="page"' : '' ?>>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 9.5 12 3l9 6.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1V9.5z"/></svg>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 9.5 12 3l9 6.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1V9.5z"/></svg>
             <span>Stok Rumah</span>
           </a>
+        </nav>
+
+        <?php if ($isAdmin || $isAndre): ?>
+        <nav class="nav-section" aria-label="Manajemen">
+          <div class="nav-label">Manajemen</div>
           <?php if ($isAdmin): ?>
             <a href="<?= base_url('admin/rekap-penjualan') ?>" title="Rekap Penjualan" class="nav-link<?= $active === 'rekap-penjualan' ? ' is-active' : '' ?>"<?= $active === 'rekap-penjualan' ? ' aria-current="page"' : '' ?>>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="16" y2="17"/></svg>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="16" y2="17"/></svg>
               <span>Rekap Penjualan</span>
             </a>
             <a href="<?= base_url('admin/users') ?>" title="Kelola User" class="nav-link<?= $active === 'users' ? ' is-active' : '' ?>"<?= $active === 'users' ? ' aria-current="page"' : '' ?>>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
               <span>Kelola User</span>
             </a>
           <?php endif; ?>
           <?php if ($isAndre): ?>
             <a href="<?= base_url($rolePrefix . '/logs') ?>" title="Log Sistem" class="nav-link<?= $active === 'logs' ? ' is-active' : '' ?>"<?= $active === 'logs' ? ' aria-current="page"' : '' ?>>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 6h16M4 12h16M4 18h10"/><circle cx="19" cy="18" r="2"/></svg>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/><circle cx="19" cy="18" r="2"/></svg>
               <span>Log Sistem</span>
             </a>
           <?php endif; ?>
         </nav>
+        <?php endif; ?>
 
         <nav class="nav-section" aria-label="Akun">
           <div class="nav-label">Akun</div>
           <a href="<?= base_url($rolePrefix . '/ganti-password') ?>" title="Ganti Password" class="nav-link<?= $active === 'ganti-password' ? ' is-active' : '' ?>"<?= $active === 'ganti-password' ? ' aria-current="page"' : '' ?>>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
             <span>Ganti Password</span>
           </a>
         </nav>
+
+        <?php if ($uName !== ''): ?>
+          <div class="bcr-sidebar-user" aria-label="Pengguna aktif">
+            <div class="bcr-sidebar-avatar" aria-hidden="true"><?= esc(strtoupper(substr($uName, 0, 1))) ?></div>
+            <div class="bcr-sidebar-user-meta">
+              <div class="bcr-sidebar-user-name"><?= esc($uName) ?></div>
+              <div class="bcr-sidebar-user-role"><?= esc($uLabel) ?></div>
+            </div>
+          </div>
+        <?php endif; ?>
       </aside>
 
       <div class="main">
         <header class="d-topbar">
           <div class="crumbs">
-            <button type="button" class="hamburger" onclick="BCR.menu(true)" aria-label="Buka navigasi" aria-controls="sidebar">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+            <button type="button" class="hamburger" id="bcr-menu-btn" onclick="BCR.menu(true)" aria-label="Buka navigasi" aria-controls="sidebar" aria-expanded="false">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
             </button>
-            <button type="button" class="icon-btn bcr-collapse-btn" onclick="BCR.toggleSidebar()" aria-label="Hide atau tampilkan sidebar" title="Hide / tampilkan sidebar">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="9" y1="4" x2="9" y2="20"/></svg>
+            <button type="button" class="icon-btn bcr-collapse-btn" id="bcr-collapse-btn" onclick="BCR.toggleSidebar()" aria-label="Hide atau tampilkan sidebar" aria-controls="sidebar" aria-expanded="true" title="Hide / tampilkan sidebar">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="9" y1="4" x2="9" y2="20"/></svg>
             </button>
             <span class="current"><?= esc($pageCrumb) ?></span>
           </div>
