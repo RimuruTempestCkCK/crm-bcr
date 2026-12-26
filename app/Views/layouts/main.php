@@ -188,6 +188,7 @@
         csrfHeader: <?= json_encode(csrf_header()) ?>,
         csrfHash: <?= json_encode(csrf_hash()) ?>,
         activePage: <?= json_encode($active) ?>,
+        flashToast: <?= json_encode((string) (session()->getFlashdata('toast') ?? '')) ?>,
         user: {
           id: <?= json_encode((int) (session('user_id') ?? 0)) ?>,
           name: <?= json_encode($uName) ?>,

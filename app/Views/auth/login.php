@@ -130,6 +130,8 @@
       </main>
     </div>
 
+    <div id="toast" class="bcr-toast" role="status" aria-live="polite"></div>
+
     <script>
       var _eyeOpen = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" width="18" height="18" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>';
       var _eyeOff = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" width="18" height="18" aria-hidden="true"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><line x1="1" y1="1" x2="23" y2="23"/></svg>';
@@ -142,6 +144,28 @@
         btn.setAttribute('aria-label', show ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi');
         btn.setAttribute('title', show ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi');
       }
+
+      (function () {
+        var params = new URLSearchParams(window.location.search);
+        var loggedOut = params.get('logged_out') === '1';
+        var flashMsg = loggedOut
+          ? 'Anda telah keluar dari sistem.'
+          : <?= json_encode((string) (session()->getFlashdata('toast') ?? session()->getFlashdata('success') ?? session()->getFlashdata('error') ?? '')) ?>;
+        var isErr = !loggedOut && <?= json_encode((bool) session()->getFlashdata('error') && !session()->getFlashdata('toast') && !session()->getFlashdata('success')) ?>;
+        if (loggedOut && window.history && window.history.replaceState) {
+          params.delete('logged_out');
+          var cleanUrl = window.location.pathname + (params.toString() ? '?' + params.toString() : '') + window.location.hash;
+          window.history.replaceState({}, '', cleanUrl);
+        }
+        if (!flashMsg) return;
+        var el = document.getElementById('toast');
+        if (!el) return;
+        el.textContent = flashMsg;
+        el.className = 'bcr-toast show' + (isErr ? ' err' : '');
+        setTimeout(function () {
+          el.className = 'bcr-toast';
+        }, 3200);
+      })();
     </script>
   </body>
 </html>

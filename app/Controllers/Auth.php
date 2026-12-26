@@ -117,7 +117,8 @@ class Auth extends BaseController
 
         ActivityLogger::log('AUTH', 'Login Berhasil', "User {$user['username']} ({$canonicalRole}) masuk ke sistem.", 'INFO', (string) $user['username'], $canonicalRole);
 
-        return redirect()->to('/' . strtolower($canonicalRole) . '/dashboard');
+        return redirect()->to('/' . strtolower($canonicalRole) . '/dashboard')
+            ->with('toast', 'Berhasil masuk. Selamat datang, ' . $user['name'] . '.');
     }
 
     public function logout()
@@ -127,6 +128,6 @@ class Auth extends BaseController
         }
         session()->destroy();
 
-        return redirect()->to('/login')->with('success', 'Anda telah keluar dari sistem.');
+        return redirect()->to('/login?logged_out=1');
     }
 }

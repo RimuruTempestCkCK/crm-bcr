@@ -2375,5 +2375,8 @@
       chartResizeTimer = setTimeout(() => renderLineChart(lastTrendPoints), 120);
     });
     refreshCurrentPage();
+    if (cfg.flashToast) {
+      toast(cfg.flashToast);
+    }
   });
 })();
