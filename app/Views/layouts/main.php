@@ -158,14 +158,14 @@
 
         <main class="content">
           <?php if (session()->getFlashdata('error')): ?>
-            <div class="alert danger" style="margin-bottom:16px">
-              <span class="ico"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 8v5M12 16h.01"/></svg></span>
+            <div class="alert danger" role="alert" style="margin-bottom:16px">
+              <span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 8v5M12 16h.01"/></svg></span>
               <div class="body"><?= esc(session()->getFlashdata('error')) ?></div>
             </div>
           <?php endif; ?>
           <?php if (session()->getFlashdata('success')): ?>
-            <div class="alert success" style="margin-bottom:16px">
-              <span class="ico"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg></span>
+            <div class="alert success" role="status" style="margin-bottom:16px">
+              <span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg></span>
               <div class="body"><?= esc(session()->getFlashdata('success')) ?></div>
             </div>
           <?php endif; ?>

@@ -3426,27 +3426,7 @@ body.has-sidebar-collapsed .bcr-sidebar-user-meta {
   display: none;
 }
 
-/* Login flash notices (replaces inline styles) */
-.auth-notice--error,
-.auth-notice--success {
-  font-size: 13.5px;
-  font-weight: 500;
-  line-height: 1.45;
-  border-radius: 10px;
-  padding: 12px 14px;
-}
-
-.auth-notice--error {
-  color: #991b1b;
-  border: 1px solid #fecaca;
-  background: #fef2f2;
-}
-
-.auth-notice--success {
-  color: #113b31;
-  border: 1px solid #b7dcc9;
-  background: #e6f4ee;
-}
+/* Alerts share the unified .alert component across login and app pages */
 
 /* Consistent interactive cursor affordance (R-39) */
 a[href],
