@@ -176,11 +176,13 @@
     }
   }
 
-  function statusBadge(status) {
+  function statusBadge(status, stageShort = '') {
     const s = String(status || '').toLowerCase();
     if (s === 'approved' || s === 'disetujui') return `<span class="badge success dot">Disetujui</span>`;
     if (s === 'rejected' || s === 'ditolak') return `<span class="badge danger dot">Ditolak</span>`;
-    return `<span class="badge warning dot">Diproses</span>`;
+    const who = String(stageShort || '').trim();
+    const label = who ? `Menunggu Approval ${who}` : 'Menunggu Approval';
+    return `<span class="badge warning dot">${esc(label)}</span>`;
   }
 
   function normalizeUnitStatus(status) {
@@ -191,10 +193,14 @@
     return 'Tersedia';
   }
 
-  function unitBadge(status) {
+  function unitBadge(status, pendingStageShort = '') {
     const st = normalizeUnitStatus(status);
     if (st === 'Tersedia') return `<span class="badge success dot">Tersedia</span>`;
-    if (st === 'Menunggu Approval') return `<span class="badge warning dot">Menunggu Approval</span>`;
+    if (st === 'Menunggu Approval') {
+      const who = String(pendingStageShort || '').trim();
+      const label = who ? `Menunggu Approval ${who}` : 'Menunggu Approval';
+      return `<span class="badge warning dot">${esc(label)}</span>`;
+    }
     return `<span class="badge danger dot">Terjual</span>`;
   }
 
@@ -682,7 +688,7 @@
           <td>${esc(s.sales_name)}</td>
           <td class="cell-price">${esc(rp(s.price))}<div style="font-weight:400;font-size:12px;color:var(--t-muted)">${esc(s.payment_method)}</div></td>
           <td>${renderMiniSteps(s)}</td>
-          <td>${statusBadge(s.status)}</td>
+          <td>${statusBadge(s.status, s.stage_short)}</td>
           <td style="text-align:end">
             <button type="button" class="btn btn--sm ${s.can_decide ? 'btn--primary' : 'btn--ghost'}" onclick="BCR.openSubmissionDetail(${s.id})">
               ${s.can_decide ? 'Proses' : 'Detail'}
@@ -845,12 +851,16 @@
           </div>`
         : '';
 
+      const pendingInfoHtml = s.status === 'Pending' && s.stage_label
+        ? `<div style="font-size:12.5px;color:var(--t-muted);margin-top:6px">Menunggu approval dari: <strong style="color:var(--t-base)">${esc(s.stage_label)}</strong></div>`
+        : '';
+
       openModal(
         `Detail ${s.submission_code}`,
         `
         <div class="bcr-info-grid">
           <div class="bcr-info-item"><span>Unit</span><b>${esc(s.unit_code)}</b></div>
-          <div class="bcr-info-item"><span>Status</span><div>${statusBadge(s.status)}</div></div>
+          <div class="bcr-info-item"><span>Status</span><div>${statusBadge(s.status, s.stage_short)}</div></div>
           <div class="bcr-info-item"><span>Pembeli</span><b>${esc(s.buyer_name)}</b></div>
           <div class="bcr-info-item"><span>No. HP</span><b>${esc(s.buyer_phone)}</b></div>
           <div class="bcr-info-item"><span>Sales</span><b>${esc(s.sales_name)}</b></div>
@@ -863,6 +873,7 @@
         <div>
           <div style="font-weight:600;font-size:13px;margin-bottom:6px">Progres</div>
           ${renderMiniSteps(s)}
+          ${pendingInfoHtml}
         </div>
         ${decisionHtml}
         <div>
@@ -1042,7 +1053,8 @@
     const st = normalizeUnitStatus(u.status);
     const cls = unitStatusClass(st);
     const dim = filteredIds && !filteredIds.has(Number(u.id)) ? ' is-dimmed' : '';
-    const tip = `${u.code} · ${u.cluster_name} (${u.unit_type}) · ${rp(u.base_price)} · ${st}`;
+    const stTip = st === 'Menunggu Approval' && u.pending_stage_short ? `${st} ${u.pending_stage_short}` : st;
+    const tip = `${u.code} · ${u.cluster_name} (${u.unit_type}) · ${rp(u.base_price)} · ${stTip}`;
     return `<button type="button" class="bcr-lot-tile ${cls}${dim}" title="${esc(tip)}" onclick="BCR.openUnitDetail(${u.id})">${esc(shortNo(u.code, block))}</button>`;
   }
 
@@ -1322,16 +1334,21 @@
         <button type="button" class="btn btn--primary" onclick="BCR.openNewSubmission(${u.id})">Ajukan Unit Ini</button>`;
     }
 
+    const pendingRow = u.pending_submission_id
+      ? `<div class="bcr-info-item" style="grid-column:1 / -1"><span>Pengajuan Aktif</span><b>${esc(u.pending_submission_code || '-')} (${esc(u.pending_stage_label ? 'Menunggu Approval ' + u.pending_stage_label : 'Menunggu Approval')})</b></div>`
+      : '';
+
     openModal(
       `Unit ${u.code}`,
       `
       <div class="bcr-info-grid">
         <div class="bcr-info-item"><span>Kode Unit</span><b>${esc(u.code)}</b></div>
-        <div class="bcr-info-item"><span>Status</span><div>${unitBadge(u.status)}</div></div>
+        <div class="bcr-info-item"><span>Status</span><div>${unitBadge(u.status, u.pending_stage_short)}</div></div>
         <div class="bcr-info-item"><span>Cluster</span><b>${esc(u.cluster_name)}</b></div>
         <div class="bcr-info-item"><span>Blok</span><b>${esc(u.block)}</b></div>
         <div class="bcr-info-item"><span>Tipe (LB/LT)</span><b>${esc(u.unit_type)} (${esc(u.building_area)} / ${esc(u.land_area)} m&sup2;)</b></div>
         <div class="bcr-info-item"><span>Harga Dasar</span><b>${esc(rp(u.base_price))}</b></div>
+        ${pendingRow}
         <div class="bcr-info-item" style="grid-column:1 / -1"><span>Catatan</span><b>${esc(u.notes || '-')}</b></div>
       </div>`,
       foot
@@ -1393,7 +1410,7 @@
             <td><strong>${esc(u.cluster_name)}</strong><div style="font-size:12px;color:var(--t-muted)">Blok ${esc(u.block)}</div></td>
             <td><strong>${esc(u.unit_type)}</strong><div style="font-size:12px;color:var(--t-muted)">LB ${esc(u.building_area)} / LT ${esc(u.land_area)} m&sup2;</div></td>
             <td class="cell-price">${esc(rp(u.base_price))}</td>
-            <td>${unitBadge(u.status)}</td>
+            <td>${unitBadge(u.status, u.pending_stage_short)}</td>
             <td>${esc(u.notes || '-')}</td>
             ${actions}
           </tr>`;
@@ -1755,7 +1772,7 @@
               .join('');
 
       const stKey = String(s.status || '').toLowerCase();
-      const stLabel = stKey === 'approved' ? 'DISETUJUI FINAL' : stKey === 'rejected' ? 'DITOLAK' : `DIPROSES (${s.stage_label})`;
+      const stLabel = stKey === 'approved' ? 'DISETUJUI FINAL' : stKey === 'rejected' ? 'DITOLAK' : `MENUNGGU APPROVAL ${String(s.stage_short || s.stage_label || '').toUpperCase()}`;
       const stCls = stKey === 'approved' ? 'st-ok' : stKey === 'rejected' ? 'st-rej' : 'st-proc';
       const logoUrl = `${cfg.baseUrl || window.location.origin}/logo-bcr.png`;
       const printedAt = fmtDate(new Date().toISOString());

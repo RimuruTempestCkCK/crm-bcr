@@ -14,6 +14,41 @@ class UnitApi extends BaseApiController
     {
         $units = (new UnitModel())->orderBy('code', 'ASC')->findAll();
 
+        $pendingByUnit = [];
+        $pendingSubs   = (new SubmissionModel())
+            ->select('id, submission_code, unit_id, current_stage, status')
+            ->where('status', 'Pending')
+            ->orderBy('id', 'DESC')
+            ->findAll();
+
+        foreach ($pendingSubs as $sub) {
+            $uid = (int) ($sub['unit_id'] ?? 0);
+            if ($uid > 0 && ! isset($pendingByUnit[$uid])) {
+                $stageNo             = (int) ($sub['current_stage'] ?? 1);
+                $pendingByUnit[$uid] = [
+                    'pending_submission_id'   => (int) $sub['id'],
+                    'pending_submission_code' => (string) ($sub['submission_code'] ?? ''),
+                    'pending_stage_no'        => $stageNo,
+                    'pending_stage_short'     => Workflow::stageShort($stageNo),
+                    'pending_stage_label'     => Workflow::stageLabel($stageNo),
+                ];
+            }
+        }
+
+        foreach ($units as &$u) {
+            $uid = (int) ($u['id'] ?? 0);
+            if (isset($pendingByUnit[$uid])) {
+                $u = array_merge($u, $pendingByUnit[$uid]);
+            } else {
+                $u['pending_submission_id']   = null;
+                $u['pending_submission_code'] = null;
+                $u['pending_stage_no']        = null;
+                $u['pending_stage_short']     = null;
+                $u['pending_stage_label']     = null;
+            }
+        }
+        unset($u);
+
         return $this->jsonOk(['units' => $units]);
     }
 
