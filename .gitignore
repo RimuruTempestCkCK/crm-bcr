@@ -47,4 +47,5 @@ writable/secrets/
 /.trae/
 /anti-slop/
 /data/skills/
+/local-agent-skills/
 /skills-lock.json
