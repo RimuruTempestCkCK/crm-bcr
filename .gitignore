@@ -24,3 +24,27 @@ writable/secrets/
 *.xlsx
 ~$*
 *.md
+
+# Local agent skills (antislop)
+/.adal/
+/.agents/
+/.aider-desk/
+/.bob/
+/.claude/
+/.codeartsdoer/
+/.codebuddy/
+/.codemaker/
+/.continue/
+/.forge/
+/.inferencesh/
+/.jazz/
+/.kode/
+/.lingma/
+/.moxby/
+/.neovate/
+/.terramind/
+/.tinycloud/
+/.trae/
+/anti-slop/
+/data/skills/
+/skills-lock.json
