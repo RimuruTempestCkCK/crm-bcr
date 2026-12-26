@@ -2411,6 +2411,23 @@ input[type="month"].input::-webkit-inner-spin-button {
   display: none;
 }
 
+/* Unified Login Card on both Desktop & Mobile (left panel stays on desktop) */
+body[data-auth-page='signin'] .auth-main {
+  background: var(--bg-body);
+}
+
+body[data-auth-page='signin'] .auth-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 32px 28px;
+  box-shadow: 0 2px 10px rgba(17, 59, 49, 0.06);
+}
+
+:root[data-theme='dark'] body[data-auth-page='signin'] .auth-card {
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.28);
+}
+
 /* Form-only centered login on mobile & tablets (<= 900px) */
 @media (max-width: 900px) {
   body[data-auth-page='signin'] .auth-shell {
@@ -2440,7 +2457,7 @@ input[type="month"].input::-webkit-inner-spin-button {
     width: 100%;
     max-width: 390px;
     margin: 0 auto;
-    padding: 0;
+    padding: 28px 24px;
   }
 
   body[data-auth-page='signin'] .auth-form .input {
