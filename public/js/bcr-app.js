@@ -1,4 +1,4 @@
-/* Bumi Citra Regency — Pengajuan & Approval App (Adminator 2026 UI) */
+/* Bumi Citra Regency - Pengajuan & Approval App (Adminator 2026 UI) */
 (function () {
   const cfg = window.BCR_CONFIG || {};
   const PAGE_SIZE = 50;
@@ -738,7 +738,7 @@
         tbody tr:nth-child(even) td { background: #f7faf8; }
         tfoot td { background: #e6f2ee; color: #113b31; font-weight: 700; border-top: 2px solid #113b31; }
       </style></head><body>
-      <h1>Data Pengajuan &amp; Approval — Bumi Citra Regency</h1>
+      <h1>Data Pengajuan &amp; Approval - Bumi Citra Regency</h1>
       <p class="sub">${esc(filterInfo.join(' · '))} &middot; ${list.length} data &middot; Dicetak ${esc(fmtDate(new Date().toISOString()))}</p>
       <table>
         <thead><tr><th>No.</th><th>Kode &amp; Tanggal</th><th>Unit</th><th>Pembeli</th><th>Sales</th><th>Cara Bayar</th><th>Harga</th><th>Tahap</th><th>Status</th></tr></thead>
@@ -892,17 +892,17 @@
             <div class="field">
               <label class="field-label" for="sub_due_date_note">Jatuh Tempo</label>
               <input id="sub_due_date_note" name="due_date_note" class="input" type="date" value="${esc(todayIso)}" required onchange="BCR.syncDueDateHint()" />
-              <div id="sub_due_date_hint" style="font-size:11.5px;color:var(--t-muted);margin-top:4px"></div>
+              <div id="sub_due_date_hint" class="bcr-field-hint"></div>
             </div>
             <div class="field">
               <label class="field-label" for="sub_price">Nilai Jual (Rp)</label>
               <input id="sub_price" name="price" class="input" type="number" min="0" value="0" required />
-              <div id="sub_price_hint" style="font-size:11.5px;color:var(--t-muted);margin-top:4px"></div>
+              <div id="sub_price_hint" class="bcr-field-hint"></div>
             </div>
             <div class="field">
               <label class="field-label" for="sub_booking_fee">Booking Fee (Rp)</label>
               <input id="sub_booking_fee" name="booking_fee" class="input" type="number" min="0" value="${DEFAULT_BOOKING_FEE}" ${cfg.user.isAdmin ? '' : 'readonly'} />
-              <div style="font-size:11.5px;color:var(--t-muted);margin-top:4px">${cfg.user.isAdmin ? 'Dapat diatur oleh Admin.' : 'Ditetapkan sistem (hanya Admin / Direksi saat revisi).'}</div>
+              <div class="bcr-field-hint">${cfg.user.isAdmin ? 'Dapat diatur oleh Admin.' : 'Ditetapkan sistem (hanya Admin / Direksi saat revisi).'}</div>
             </div>
             <div class="field span-2">
               <label class="field-label" for="sub_sales_note">Catatan (opsional)</label>
@@ -998,8 +998,8 @@
 
       const revisiFieldsHtml = s.can_revisi
         ? `
-          <div id="rev-fields-wrap" style="display:none;margin-top:10px;padding:12px;border:1px solid var(--border);border-radius:8px;background:var(--bg-card)">
-            <div style="font-weight:600;font-size:12.5px;margin-bottom:10px">Penyesuaian Data (Khusus Direksi)</div>
+          <div id="rev-fields-wrap" class="bcr-revisi-box" style="display:none">
+            <div class="bcr-revisi-title">Penyesuaian Data (Khusus Direksi)</div>
             <div class="form-grid">
               <div class="field">
                 <label class="field-label" for="rev_buyer_name">Nama Pembeli</label>
@@ -1033,7 +1033,7 @@
               <div class="field span-2">
                 <label class="field-label" for="rev_due_date_note">Jatuh Tempo</label>
                 <input id="rev_due_date_note" class="input" type="date" value="${esc(dueDateToIso(s.due_date_note || ''))}" onchange="BCR.syncRevDueDateHint()" />
-                <div id="rev_due_date_hint" style="font-size:11.5px;color:var(--t-muted);margin-top:4px">${s.due_date_note ? `Format tersimpan: ${esc(s.due_date_note)}` : 'Pilih tanggal jatuh tempo bulanan.'}</div>
+                <div id="rev_due_date_hint" class="bcr-field-hint">${s.due_date_note ? `Format tersimpan: ${esc(s.due_date_note)}` : 'Pilih tanggal jatuh tempo bulanan.'}</div>
               </div>
             </div>
             <div class="form-actions" style="margin-top:10px">
@@ -1062,13 +1062,13 @@
 
       const lastRevisi = [...logs].reverse().find((l) => String(l.decision || '').toLowerCase() === 'revisi');
       const revisiBannerHtml = (s.status === 'Revisi' && lastRevisi && !s.can_resubmit)
-        ? `<div class="alert warning" style="margin-top:8px;padding:10px 12px;font-size:12.5px;white-space:pre-wrap"><strong>Catatan Revisi Direksi (${esc(lastRevisi.actor_name)}):</strong>\n${esc(lastRevisi.note || '-')}</div>`
+        ? `<div class="alert warning bcr-alert-compact"><div class="body"><strong>Catatan Revisi Direksi (${esc(lastRevisi.actor_name)}):</strong>\n${esc(lastRevisi.note || '-')}</div></div>`
         : '';
       const resubmitHtml = s.can_resubmit
         ? `
           <div class="bcr-decision">
             <strong>Perlu Revisi &amp; Kirim Ulang oleh Sales</strong>
-            ${lastRevisi ? `<div class="alert warning" style="margin:8px 0 10px;padding:10px 12px;font-size:12.5px;white-space:pre-wrap"><strong>Catatan Direksi (${esc(lastRevisi.actor_name)}):</strong>\n${esc(lastRevisi.note || '-')}</div>` : ''}
+            ${lastRevisi ? `<div class="alert warning bcr-alert-compact"><div class="body"><strong>Catatan Direksi (${esc(lastRevisi.actor_name)}):</strong>\n${esc(lastRevisi.note || '-')}</div></div>` : ''}
             <form id="resubmit-sub-form" onsubmit="BCR.submitResubmit(event, ${s.id})">
               <div class="form-grid">
                 <div class="field">
@@ -1667,7 +1667,7 @@
     }
 
     const holdNotice = isHold
-      ? `<div class="alert warning" style="margin-top:10px;padding:10px 12px;font-size:12.5px">Unit ini <strong>belum dibuka (Tidak Tersedia)</strong> dan belum dapat diajukan.</div>`
+      ? `<div class="alert warning bcr-alert-compact"><div class="body">Unit ini <strong>belum dibuka (Tidak Tersedia)</strong> dan belum dapat diajukan.</div></div>`
       : '';
 
     const pendingRow = u.pending_submission_id
@@ -2291,7 +2291,7 @@
   }
 
   // ------------------------------------------------------------------
-  // REKAP DATA PENJUALAN (ADMIN — Ringkasan + Cash In 12 Bulan + Jadwal Vertikal)
+  // REKAP DATA PENJUALAN (ADMIN - Ringkasan + Cash In 12 Bulan + Jadwal Vertikal)
   // ------------------------------------------------------------------
   function setRekapMode(mode) {
     state.rekapMode = mode === 'matrix' ? 'matrix' : 'summary';
@@ -2448,7 +2448,7 @@
         tbody tr:nth-child(even) td { background: #f7faf8; }
         tfoot td { background: #e6f2ee; color: #113b31; font-weight: 700; border-top: 2px solid #113b31; }
       </style></head><body>
-      <h1>Rekap Data Penjualan — Bumi Citra Regency</h1>
+      <h1>Rekap Data Penjualan - Bumi Citra Regency</h1>
       <p class="sub">${esc(parts.join(' · '))} &middot; ${list.length} data &middot; Dicetak ${esc(fmtDate(new Date().toISOString()))}</p>
       <table><thead>${headHtml}</thead><tbody>${bodyHtml}</tbody><tfoot>${footHtml}</tfoot></table>
       <script>window.onload = function(){ setTimeout(function(){ window.print(); }, 120); };<\/script>

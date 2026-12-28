@@ -776,7 +776,7 @@ class SubmissionApi extends BaseApiController
         $html .= '.center{text-align:center}';
         $html .= '</style></head><body><table>';
 
-        $html .= '<tr><td colspan="' . $colspan . '" class="title">Rekap Jadwal Pembayaran — Bumi Citra Regency</td></tr>';
+        $html .= '<tr><td colspan="' . $colspan . '" class="title">Rekap Jadwal Pembayaran - Bumi Citra Regency</td></tr>';
         $html .= '<tr><td colspan="' . $colspan . '" class="subtitle">' . $esc($filterDesc) . ' &middot; Diekspor ' . date('d/m/Y H:i') . '</td></tr>';
         $html .= '<tr>';
         foreach ($baseHeaders as $h) {
@@ -931,7 +931,7 @@ class SubmissionApi extends BaseApiController
         $html .= '.center{text-align:center}';
         $html .= '</style></head><body><table>';
 
-        $html .= '<tr><td colspan="' . $colspan . '" class="title">Data Pengajuan &amp; Approval — Bumi Citra Regency</td></tr>';
+        $html .= '<tr><td colspan="' . $colspan . '" class="title">Data Pengajuan &amp; Approval - Bumi Citra Regency</td></tr>';
         $html .= '<tr><td colspan="' . $colspan . '" class="subtitle">' . $esc($filterDesc) . ' &middot; Diekspor ' . date('d/m/Y H:i') . '</td></tr>';
         $html .= '<tr>';
         foreach ($headers as $h) {

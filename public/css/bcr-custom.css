@@ -344,10 +344,48 @@ code,
   border-color: #fde047;
 }
 
+.bcr-badge-hold.dot::before {
+  background: #ca8a04;
+}
+
 :root[data-theme='dark'] .bcr-badge-hold {
   background: rgba(250, 204, 21, 0.18);
   color: #fef08a;
   border-color: rgba(250, 204, 21, 0.4);
+}
+
+:root[data-theme='dark'] .bcr-badge-hold.dot::before {
+  background: #facc15;
+}
+
+.bcr-field-hint {
+  font-size: 11.5px;
+  color: var(--t-muted);
+  margin-top: 4px;
+}
+
+.bcr-alert-compact {
+  margin-top: 8px;
+  padding: 10px 12px;
+  font-size: 12.5px;
+}
+
+.bcr-alert-compact .body {
+  white-space: pre-wrap;
+}
+
+.bcr-revisi-box {
+  margin-top: 10px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-card);
+}
+
+.bcr-revisi-title {
+  font-weight: 600;
+  font-size: 12.5px;
+  margin-bottom: 10px;
 }
 
 :root[data-theme='dark'] .bcr-decision {
@@ -1856,10 +1894,17 @@ dialog.bcr-dialog::backdrop {
   border: 1px solid var(--border-soft);
 }
 
-.bcr-info-item span {
+.bcr-info-item > span {
   display: block;
   font-size: 11.5px;
   color: var(--t-muted);
+  margin-bottom: 2px;
+}
+
+.bcr-info-item .badge {
+  display: inline-flex;
+  width: fit-content;
+  align-items: center;
 }
 
 .bcr-info-item b {
