@@ -822,6 +822,10 @@ body.has-drawer-open .bcr-scrim {
   margin-bottom: 16px;
 }
 
+.orders-toolbar.bcr-rekap-toolbar {
+  grid-template-columns: minmax(220px, 1fr) 170px 150px auto;
+}
+
 .bcr-search-field {
   position: relative;
   margin: 0;
@@ -2401,6 +2405,10 @@ input[type="month"].input::-webkit-calendar-picker-indicator {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     gap: 8px;
     width: 100%;
+  }
+
+  .bcr-card-toolbar .orders-toolbar.bcr-rekap-toolbar {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
   }
 
   .bcr-card-toolbar .orders-toolbar .bcr-search-field {

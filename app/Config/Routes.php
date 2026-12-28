@@ -34,6 +34,8 @@ $routes->group('', ['filter' => 'auth'], static function (RouteCollection $route
 
             if ($prefix === 'admin') {
                 $routes->get('users', 'Users::index');
+            }
+            if ($prefix !== 'sales') {
                 $routes->get('rekap-penjualan', 'RekapPenjualan::index');
             }
         });

@@ -564,7 +564,14 @@ class SubmissionApi extends BaseApiController
      */
     public function rekap(): ResponseInterface
     {
-        if ($denied = $this->requireRoles([Workflow::ROLE_ADMIN], 'Hanya Admin yang dapat melihat Rekap Data Penjualan.')) {
+        if ($denied = $this->requireRoles([
+            Workflow::ROLE_ADMIN,
+            Workflow::ROLE_SM,
+            Workflow::ROLE_GM,
+            Workflow::ROLE_DM,
+            Workflow::ROLE_COO,
+            Workflow::ROLE_DIREKSI,
+        ], 'Role Sales tidak dapat melihat Rekap Data Penjualan.')) {
             return $denied;
         }
 
@@ -593,7 +600,14 @@ class SubmissionApi extends BaseApiController
      */
     public function rekapSchedule(int $id): ResponseInterface
     {
-        if ($denied = $this->requireRoles([Workflow::ROLE_ADMIN], 'Hanya Admin yang dapat melihat jadwal pembayaran.')) {
+        if ($denied = $this->requireRoles([
+            Workflow::ROLE_ADMIN,
+            Workflow::ROLE_SM,
+            Workflow::ROLE_GM,
+            Workflow::ROLE_DM,
+            Workflow::ROLE_COO,
+            Workflow::ROLE_DIREKSI,
+        ], 'Role Sales tidak dapat melihat jadwal pembayaran.')) {
             return $denied;
         }
 
@@ -722,15 +736,22 @@ class SubmissionApi extends BaseApiController
         $statusParam = trim((string) ($this->request->getGet('status') ?? 'all'));
         $searchParam = trim((string) ($this->request->getGet('q') ?? ''));
 
-        if ($scope === '' && ! $this->isAdmin()) {
+        if ($scope === '' && $this->isSales()) {
             $scope = 'submissions';
         }
         if ($scope === 'submissions') {
             return $this->exportSubmissionsExcel($statusParam, $searchParam);
         }
 
-        // Default / explicit rekap scope: strictly Admin only
-        if ($denied = $this->requireRoles([Workflow::ROLE_ADMIN], 'Hanya Admin yang dapat mengekspor Rekap Data Penjualan.')) {
+        // Default / explicit rekap scope: Admin + SM/GM/DM/COO/Direksi (read-only)
+        if ($denied = $this->requireRoles([
+            Workflow::ROLE_ADMIN,
+            Workflow::ROLE_SM,
+            Workflow::ROLE_GM,
+            Workflow::ROLE_DM,
+            Workflow::ROLE_COO,
+            Workflow::ROLE_DIREKSI,
+        ], 'Role Sales tidak dapat mengekspor Rekap Data Penjualan.')) {
             return $denied;
         }
 

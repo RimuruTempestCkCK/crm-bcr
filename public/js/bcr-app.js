@@ -2606,33 +2606,26 @@
       const defaultYm = focusYm || (scheds[scheds.length - 1]?.period_ym || `${state.rekapYear || '2026'}-01`);
       const existing = scheds.find((s) => s.period_ym === defaultYm);
 
+      const canEditPay = Boolean(cfg.user.isAdmin);
+      const schedCols = canEditPay ? 5 : 4;
       const schedRows =
         scheds.length === 0
-          ? `<tr><td colspan="5" class="bcr-empty">Belum ada pembayaran tercatat.</td></tr>`
+          ? `<tr><td colspan="${schedCols}" class="bcr-empty">Belum ada pembayaran tercatat.</td></tr>`
           : scheds
               .map(
                 (s) => `
-                <tr class="bcr-clickable-row" data-ym="${esc(s.period_ym)}" data-amount="${Number(s.amount_paid || 0)}" data-note="${esc(s.note || '')}" onclick="BCR.fillScheduleEdit(this.dataset.ym, Number(this.dataset.amount), this.dataset.note)">
+                <tr${canEditPay ? ` class="bcr-clickable-row" data-ym="${esc(s.period_ym)}" data-amount="${Number(s.amount_paid || 0)}" data-note="${esc(s.note || '')}" onclick="BCR.fillScheduleEdit(this.dataset.ym, Number(this.dataset.amount), this.dataset.note)"` : ''}>
                   <td><span class="bcr-mono">${esc(s.period_ym)}</span></td>
                   <td style="text-align:end;font-weight:600">${esc(rp(s.amount_paid))}</td>
                   <td><span class="badge ${Number(s.amount_paid) > 0 ? 'success' : 'warning'} dot">${esc(s.status || 'Lunas')}</span></td>
                   <td style="font-size:12px;color:var(--t-muted)">${esc(s.note || '-')}</td>
-                  <td style="text-align:end"><button type="button" class="btn btn--ghost btn--sm">Edit</button></td>
+                  ${canEditPay ? `<td style="text-align:end"><button type="button" class="btn btn--ghost btn--sm">Edit</button></td>` : ''}
                 </tr>`
               )
               .join('');
 
-      openModal(
-        `Jadwal Pembayaran: ${c.unit_code}`,
-        `
-        <div class="bcr-info-grid">
-          <div class="bcr-info-item"><span>Blok / Unit</span><b>${esc(c.unit_code)}</b></div>
-          <div class="bcr-info-item"><span>Pembeli</span><b>${esc(c.buyer_name)}</b></div>
-          <div class="bcr-info-item"><span>Nilai Jual</span><b>${esc(rp(c.price))}</b></div>
-          <div class="bcr-info-item"><span>Total Terbayar</span><b class="bcr-txt-ok">${esc(rp(paidTotal))}</b></div>
-          <div class="bcr-info-item"><span>Sisa Piutang</span><b class="${rem > 0 ? 'bcr-txt-warn' : 'bcr-txt-done'}">${esc(rp(rem))}</b></div>
-          <div class="bcr-info-item"><span>Cara Bayar</span><b>${esc(c.payment_label || '-')}</b></div>
-        </div>
+      const payFormHtml = canEditPay
+        ? `
         <form id="rekap-pay-form" onsubmit="BCR.submitRekapPayment(event, ${c.id})" style="padding:14px;border:1px solid var(--border);border-radius:10px;background:var(--bg-hover)">
           <div style="font-weight:600;font-size:13px;margin-bottom:10px">Catat / Ubah Pembayaran Bulan</div>
           <div class="form-grid" style="grid-template-columns:1fr 1fr">
@@ -2652,12 +2645,26 @@
           <div class="form-actions" style="margin-top:12px">
             <button type="submit" class="btn btn--primary">Simpan Pembayaran</button>
           </div>
-        </form>
+        </form>`
+        : '';
+
+      openModal(
+        `Jadwal Pembayaran: ${c.unit_code}`,
+        `
+        <div class="bcr-info-grid">
+          <div class="bcr-info-item"><span>Blok / Unit</span><b>${esc(c.unit_code)}</b></div>
+          <div class="bcr-info-item"><span>Pembeli</span><b>${esc(c.buyer_name)}</b></div>
+          <div class="bcr-info-item"><span>Nilai Jual</span><b>${esc(rp(c.price))}</b></div>
+          <div class="bcr-info-item"><span>Total Terbayar</span><b class="bcr-txt-ok">${esc(rp(paidTotal))}</b></div>
+          <div class="bcr-info-item"><span>Sisa Piutang</span><b class="${rem > 0 ? 'bcr-txt-warn' : 'bcr-txt-done'}">${esc(rp(rem))}</b></div>
+          <div class="bcr-info-item"><span>Cara Bayar</span><b>${esc(c.payment_label || '-')}</b></div>
+        </div>
+        ${payFormHtml}
         <div>
           <div style="font-weight:600;font-size:13px;margin-bottom:8px">Riwayat Jadwal (${scheds.length} bulan tercatat)</div>
           <div class="table-scroll" style="max-height:280px;overflow-y:auto">
             <table class="table">
-              <thead><tr><th>Bulan</th><th style="text-align:end">Nominal</th><th>Status</th><th>Catatan</th><th style="text-align:end">Aksi</th></tr></thead>
+              <thead><tr><th>Bulan</th><th style="text-align:end">Nominal</th><th>Status</th><th>Catatan</th>${canEditPay ? '<th style="text-align:end">Aksi</th>' : ''}</tr></thead>
               <tbody>${schedRows}</tbody>
             </table>
           </div>

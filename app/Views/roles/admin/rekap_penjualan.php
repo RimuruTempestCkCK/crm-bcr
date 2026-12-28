@@ -25,7 +25,7 @@
 <div class="grid">
   <section class="col-12 card">
     <div class="bcr-card-toolbar">
-      <div class="orders-toolbar">
+      <div class="orders-toolbar bcr-rekap-toolbar">
         <div class="field bcr-search-field">
           <span class="ico-left" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg></span>
           <input type="search" id="rekap-search" class="input" aria-label="Cari rekap penjualan" placeholder="Cari unit, pembeli, sales, cara bayar..." oninput="BCR.onRekapSearch()" />

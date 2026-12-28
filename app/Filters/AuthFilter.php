@@ -68,9 +68,11 @@ class AuthFilter implements FilterInterface
         if (! $isApiPath) {
             $isAndre    = strtolower(trim((string) ($user['username'] ?? ''))) === 'andre';
             $rolePrefix = strtolower($canonicalRole); // admin | sales | sm | gm | dm | coo | direksi
-            $rolePages  = $canonicalRole === Workflow::ROLE_ADMIN
-                ? ['dashboard', 'pengajuan', 'stok-unit', 'rekap-penjualan', 'users', 'ganti-password']
-                : ['dashboard', 'pengajuan', 'stok-unit', 'ganti-password'];
+            $rolePages  = match ($canonicalRole) {
+                Workflow::ROLE_ADMIN => ['dashboard', 'pengajuan', 'stok-unit', 'rekap-penjualan', 'users', 'ganti-password'],
+                Workflow::ROLE_SALES => ['dashboard', 'pengajuan', 'stok-unit', 'ganti-password'],
+                default              => ['dashboard', 'pengajuan', 'stok-unit', 'rekap-penjualan', 'ganti-password'],
+            };
             if ($isAndre) {
                 $rolePages[] = 'logs';
             }

@@ -9,7 +9,14 @@ class RekapPenjualan extends BaseController
 {
     public function index(): string|ResponseInterface
     {
-        if ($denied = $this->requirePageRoles([Workflow::ROLE_ADMIN])) {
+        if ($denied = $this->requirePageRoles([
+            Workflow::ROLE_ADMIN,
+            Workflow::ROLE_SM,
+            Workflow::ROLE_GM,
+            Workflow::ROLE_DM,
+            Workflow::ROLE_COO,
+            Workflow::ROLE_DIREKSI,
+        ])) {
             return $denied;
         }
 
