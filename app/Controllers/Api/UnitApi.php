@@ -14,14 +14,19 @@ class UnitApi extends BaseApiController
     {
         $units = (new UnitModel())->orderBy('code', 'ASC')->findAll();
 
+        $isSales       = $this->isSales();
+        $myUserId      = $this->currentUser()['id'];
         $pendingByUnit = [];
         $pendingSubs   = (new SubmissionModel())
-            ->select('id, submission_code, unit_id, current_stage, status')
-            ->where('status', 'Pending')
+            ->select('id, submission_code, unit_id, sales_user_id, current_stage, status')
+            ->whereIn('status', ['Pending', 'Revisi'])
             ->orderBy('id', 'DESC')
             ->findAll();
 
         foreach ($pendingSubs as $sub) {
+            if ($isSales && (int) ($sub['sales_user_id'] ?? 0) !== $myUserId) {
+                continue;
+            }
             $uid = (int) ($sub['unit_id'] ?? 0);
             if ($uid > 0 && ! isset($pendingByUnit[$uid])) {
                 $stageNo             = (int) ($sub['current_stage'] ?? 1);
@@ -46,6 +51,9 @@ class UnitApi extends BaseApiController
                 $u['pending_stage_short']     = null;
                 $u['pending_stage_label']     = null;
             }
+            $u['is_open'] = ! isset($u['is_open']) || (int) $u['is_open'] === 1 ? 1 : 0;
+            $decoded      = ! empty($u['prices_json']) ? json_decode((string) $u['prices_json'], true) : [];
+            $u['prices']  = is_array($decoded) ? $decoded : [];
         }
         unset($u);
 
@@ -70,19 +78,25 @@ class UnitApi extends BaseApiController
         }
 
         $status = trim((string) ($in['status'] ?? 'Tersedia'));
-        if (! in_array($status, ['Tersedia', 'Menunggu Approval', 'Terjual'], true)) {
+        if (! in_array($status, ['Tersedia', 'Belum Dibuka', 'Menunggu Approval', 'Terjual'], true)) {
             $status = 'Tersedia';
+        }
+        $isOpen = $status === 'Belum Dibuka' ? 0 : (isset($in['is_open']) ? (int) (bool) $in['is_open'] : 1);
+        if ($isOpen === 0 && $status === 'Tersedia') {
+            $status = 'Belum Dibuka';
         }
 
         $id = $unitModel->insert([
             'code'          => $code,
             'project_name'  => trim((string) ($in['project_name'] ?? 'Bumi Citra Regency')) ?: 'Bumi Citra Regency',
             'cluster_name'  => trim((string) ($in['cluster_name'] ?? 'Asoka')) ?: 'Asoka',
-            'block'         => strtoupper(trim((string) ($in['block'] ?? substr($code, 0, 1)))) ?: 'A',
+            'block'         => strtoupper(trim((string) ($in['block'] ?? substr($code, 0, 1)))) ?: 'A1',
             'unit_type'     => trim((string) ($in['unit_type'] ?? '45/90')) ?: '45/90',
+            'category'      => trim((string) ($in['category'] ?? '')) ?: null,
             'land_area'     => max(1, (int) ($in['land_area'] ?? 90)),
             'building_area' => max(1, (int) ($in['building_area'] ?? 45)),
             'base_price'    => max(0, (int) ($in['base_price'] ?? 0)),
+            'is_open'       => $isOpen,
             'status'        => $status,
             'notes'         => trim((string) ($in['notes'] ?? '')),
         ], true);
@@ -117,14 +131,18 @@ class UnitApi extends BaseApiController
         }
 
         $status = isset($in['status']) ? trim((string) $in['status']) : (string) $unit['status'];
-        if (! in_array($status, ['Tersedia', 'Menunggu Approval', 'Terjual'], true)) {
+        if (! in_array($status, ['Tersedia', 'Belum Dibuka', 'Menunggu Approval', 'Terjual'], true)) {
             $status = (string) $unit['status'];
+        }
+        $isOpen = $status === 'Belum Dibuka' ? 0 : (array_key_exists('is_open', $in) ? (int) (bool) $in['is_open'] : 1);
+        if ($status === 'Tersedia') {
+            $isOpen = 1;
         }
 
         if ($status !== (string) $unit['status']) {
             $activeSub = (new SubmissionModel())
                 ->where('unit_id', $id)
-                ->where('status', 'Pending')
+                ->whereIn('status', ['Pending', 'Revisi'])
                 ->first();
             if ($activeSub && $status !== 'Menunggu Approval') {
                 return $this->jsonError(
@@ -142,6 +160,7 @@ class UnitApi extends BaseApiController
             'land_area'     => max(1, (int) ($in['land_area'] ?? $unit['land_area'])),
             'building_area' => max(1, (int) ($in['building_area'] ?? $unit['building_area'])),
             'base_price'    => max(0, (int) ($in['base_price'] ?? $unit['base_price'])),
+            'is_open'       => $isOpen,
             'status'        => $status,
             'notes'         => array_key_exists('notes', $in) ? trim((string) $in['notes']) : (string) ($unit['notes'] ?? ''),
         ];
@@ -169,7 +188,7 @@ class UnitApi extends BaseApiController
 
         $activeSub = (new SubmissionModel())
             ->where('unit_id', $id)
-            ->where('status', 'Pending')
+            ->whereIn('status', ['Pending', 'Revisi'])
             ->first();
         if ($activeSub) {
             return $this->jsonError('Unit ' . $unit['code'] . ' sedang dalam proses pengajuan (' . $activeSub['submission_code'] . ') dan belum bisa dihapus.');

@@ -98,12 +98,13 @@ class UserApi extends BaseApiController
         }
 
         $id = $model->insert([
-            'name'      => $name,
-            'username'  => $username,
-            'email'     => null,
-            'role'      => $role,
-            'password'  => $password,
-            'is_active' => $active,
+            'name'               => $name,
+            'username'           => $username,
+            'email'              => null,
+            'role'               => $role,
+            'password_hash'      => password_hash($password, PASSWORD_DEFAULT),
+            'password_encrypted' => PasswordVault::encrypt($password),
+            'is_active'          => $active,
         ], true);
 
         ActivityLogger::log('USER', 'Tambah User', "Menambahkan user baru @{$username} ({$name}) dengan role {$role}.", 'INFO');
@@ -176,7 +177,8 @@ class UserApi extends BaseApiController
             if (strlen($password) < 4) {
                 return $this->jsonError('Password baru minimal 4 karakter.');
             }
-            $update['password'] = $password;
+            $update['password_hash']      = password_hash($password, PASSWORD_DEFAULT);
+            $update['password_encrypted'] = PasswordVault::encrypt($password);
         }
 
         $model->update($id, $update);

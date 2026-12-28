@@ -37,10 +37,13 @@ class SubmissionApi extends BaseApiController
         }
 
         foreach ($rows as &$s) {
-            $s['approvals']   = $bySub[(int) $s['id']] ?? [];
-            $s['stage_label'] = Workflow::stageLabel((int) $s['current_stage']);
-            $s['stage_short'] = Workflow::stageShort((int) $s['current_stage']);
-            $s['can_decide']  = $myStage !== null && $s['status'] === 'Pending' && (int) $s['current_stage'] === $myStage;
+            $s['approvals']    = $bySub[(int) $s['id']] ?? [];
+            $s['stage_label']  = Workflow::stageLabel((int) $s['current_stage']);
+            $s['stage_short']  = Workflow::stageShort((int) $s['current_stage']);
+            $isActiveStatus    = in_array($s['status'], ['Pending', 'Revisi'], true);
+            $s['can_decide']   = $myStage !== null && $isActiveStatus && (int) $s['current_stage'] === $myStage;
+            $s['can_revisi']   = $s['can_decide'] && $myStage === Workflow::FINAL_STAGE;
+            $s['can_resubmit'] = $this->isSales() && (int) $s['sales_user_id'] === $userId && $s['status'] === 'Revisi' && (int) $s['current_stage'] === 0;
         }
         unset($s);
 
@@ -68,7 +71,10 @@ class SubmissionApi extends BaseApiController
             ->findAll();
         $sub['stage_label'] = Workflow::stageLabel((int) $sub['current_stage']);
         $sub['stage_short'] = Workflow::stageShort((int) $sub['current_stage']);
-        $sub['can_decide']  = $myStage !== null && $sub['status'] === 'Pending' && (int) $sub['current_stage'] === $myStage;
+        $isActiveStatus      = in_array($sub['status'], ['Pending', 'Revisi'], true);
+        $sub['can_decide']   = $myStage !== null && $isActiveStatus && (int) $sub['current_stage'] === $myStage;
+        $sub['can_revisi']   = $sub['can_decide'] && $myStage === Workflow::FINAL_STAGE;
+        $sub['can_resubmit'] = $this->isSales() && (int) $sub['sales_user_id'] === $this->currentUser()['id'] && $sub['status'] === 'Revisi' && (int) $sub['current_stage'] === 0;
 
         return $this->jsonOk(['submission' => $sub]);
     }
@@ -86,8 +92,12 @@ class SubmissionApi extends BaseApiController
         $paymentMethod = trim((string) ($in['payment_method'] ?? 'KPR DP 0%'));
         $periodeLabel  = trim((string) ($in['periode_label'] ?? ''));
         $dueDateNote   = trim((string) ($in['due_date_note'] ?? ''));
+        if (preg_match('/^\d{4}-\d{2}-(\d{2})$/', $dueDateNote, $dm)) {
+            $dueDateNote = 'Setiap Tanggal ' . (int) $dm[1];
+        }
         $price         = max(0, (int) ($in['price'] ?? 0));
-        $bookingFee    = max(0, (int) ($in['booking_fee'] ?? 0));
+        // Booking Fee is fixed for Sales (cannot be tampered with client-side)
+        $bookingFee    = 5000000;
         $salesNote     = trim((string) ($in['sales_note'] ?? ''));
 
         if ($unitId <= 0 || $buyerName === '' || $buyerPhone === '') {
@@ -114,12 +124,26 @@ class SubmissionApi extends BaseApiController
 
             return $this->jsonError('Unit rumah tidak ditemukan.', 404);
         }
-        if (strtolower(trim((string) ($unit['status'] ?? ''))) !== 'tersedia') {
+        $unitStatusLower = strtolower(trim((string) ($unit['status'] ?? '')));
+        $isUnitOpen      = ! isset($unit['is_open']) || (int) $unit['is_open'] === 1;
+        if (! $isUnitOpen || $unitStatusLower === 'belum dibuka' || $unitStatusLower === 'tidak tersedia') {
+            $db->transRollback();
+
+            return $this->jsonError('Unit ' . $unit['code'] . ' belum dibuka (Tidak Tersedia) dan belum dapat diajukan.');
+        }
+        if ($unitStatusLower !== 'tersedia') {
             $db->transRollback();
 
             return $this->jsonError('Unit ' . $unit['code'] . ' sedang tidak tersedia (status: ' . $unit['status'] . ').');
         }
 
+        // Enforce authoritative pricelist price for the selected payment method when configured
+        if (! empty($unit['prices_json'])) {
+            $priceMap = json_decode((string) $unit['prices_json'], true);
+            if (is_array($priceMap) && isset($priceMap[$paymentMethod]) && (int) $priceMap[$paymentMethod] > 0) {
+                $price = (int) $priceMap[$paymentMethod];
+            }
+        }
         if ($price <= 0) {
             $price = (int) ($unit['base_price'] ?? 0);
         }
@@ -146,7 +170,7 @@ class SubmissionApi extends BaseApiController
             'price'           => $price,
             'booking_fee'     => $bookingFee,
             'sales_note'      => $salesNote !== '' ? $salesNote : null,
-            'current_stage'   => 1, // Tahap 1: Admin
+            'current_stage'   => 1, // Tahap 1: SM
             'status'          => 'Pending',
             'submitted_at'    => $now,
         ], true);
@@ -178,11 +202,12 @@ class SubmissionApi extends BaseApiController
         $fresh['stage_label'] = Workflow::stageLabel(1);
         $fresh['stage_short'] = Workflow::stageShort(1);
         $fresh['can_decide']  = false;
+        $fresh['can_revisi']  = false;
 
         ActivityLogger::log('SUBMISSION', 'Pengajuan Baru', "Pengajuan {$code} untuk unit {$unit['code']} pembeli {$buyerName} (nilai: Rp " . number_format($price, 0, ',', '.') . ').', 'INFO');
 
         return $this->jsonOk([
-            'message'    => 'Pengajuan ' . $code . ' berhasil dikirim ke Admin.',
+            'message'    => 'Pengajuan ' . $code . ' berhasil dikirim ke Sales Manager (SM).',
             'submission' => $fresh,
         ], 201);
     }
@@ -192,7 +217,7 @@ class SubmissionApi extends BaseApiController
         $role    = $this->currentRole();
         $myStage = Workflow::stageForRole($role);
         if ($myStage === null) {
-            return $this->jsonError('Hanya Admin, SM, GM, atau DM yang dapat memproses approval.', 403);
+            return $this->jsonError('Hanya SM, GM, DM, COO, atau Direksi yang dapat memproses approval.', 403);
         }
 
         $subModel = new SubmissionModel();
@@ -201,8 +226,9 @@ class SubmissionApi extends BaseApiController
             return $this->jsonError('Data pengajuan tidak ditemukan.', 404);
         }
 
-        if (($sub['status'] ?? '') !== 'Pending') {
-            return $this->jsonError('Pengajuan ini sudah selesai diproses (status: ' . $sub['status'] . ').');
+        $subStatus = (string) ($sub['status'] ?? '');
+        if (! in_array($subStatus, ['Pending', 'Revisi'], true)) {
+            return $this->jsonError('Pengajuan ini sudah selesai diproses (status: ' . $subStatus . ').');
         }
 
         $currentStage = (int) $sub['current_stage'];
@@ -216,12 +242,20 @@ class SubmissionApi extends BaseApiController
         $decision = strtolower(trim((string) ($in['decision'] ?? '')));
         $note     = trim((string) ($in['note'] ?? ''));
 
-        if (! in_array($decision, ['approve', 'reject'], true)) {
-            return $this->jsonError('Keputusan harus approve (setujui) atau reject (tolak).');
+        if (! in_array($decision, ['approve', 'reject', 'revisi'], true)) {
+            return $this->jsonError('Keputusan harus approve (setujui), reject (tolak), atau revisi.');
+        }
+
+        if ($decision === 'revisi' && $myStage !== Workflow::FINAL_STAGE) {
+            return $this->jsonError('Opsi Revisi hanya tersedia pada tahap Direksi.', 403);
         }
 
         if ($decision === 'reject' && $note === '') {
             return $this->jsonError('Catatan wajib diisi saat menolak pengajuan.');
+        }
+
+        if ($decision === 'revisi' && $note === '') {
+            return $this->jsonError('Catatan revisi wajib diisi oleh Direksi.');
         }
 
         $user       = $this->currentUser();
@@ -232,78 +266,161 @@ class SubmissionApi extends BaseApiController
         $db = Database::connect();
         $db->transBegin();
 
-        (new SubmissionApprovalModel())->insert([
-            'submission_id' => $id,
-            'stage_no'      => $currentStage,
-            'stage_label'   => $stageLabel,
-            'decision'      => $decision === 'approve' ? 'Approved' : 'Rejected',
-            'actor_user_id' => $user['id'],
-            'actor_name'    => $user['name'],
-            'actor_role'    => $user['role'],
-            'note'          => $note !== '' ? $note : 'Disetujui oleh ' . $stageLabel . '.',
-            'decided_at'    => $now,
-        ]);
+        if ($decision === 'revisi') {
+            $updates = [
+                'status'        => 'Revisi',
+                'current_stage' => 0, // Return to Sales with Direksi's revision notes
+            ];
+            $changes = [];
 
-        if ($decision === 'reject') {
-            $subModel->update($id, [
-                'status'     => 'Rejected',
-                'decided_at' => $now,
-            ]);
-            $unitModel->update((int) $sub['unit_id'], ['status' => 'Tersedia']);
-            $msg = 'Pengajuan ' . $sub['submission_code'] . ' ditolak oleh ' . $stageLabel . '. Unit ' . $sub['unit_code'] . ' kembali Tersedia.';
-        } elseif ($currentStage < Workflow::FINAL_STAGE) {
-            $nextStage = $currentStage + 1;
-            $subModel->update($id, [
-                'current_stage' => $nextStage,
-            ]);
-            $nextLabel = Workflow::stageLabel($nextStage);
-            $msg       = 'Pengajuan ' . $sub['submission_code'] . ' disetujui oleh ' . $stageLabel . ' dan diteruskan ke ' . $nextLabel . '.';
-        } else {
-            // Tahap 4 (Direktur Marketing) = Final Approval
-            $subModel->update($id, [
-                'current_stage' => Workflow::FINAL_STAGE + 1,
-                'status'        => 'Approved',
-                'decided_at'    => $now,
-            ]);
-            $unitModel->update((int) $sub['unit_id'], ['status' => 'Terjual']);
-
-            // Automatically create linked sale_contracts record so Admin can track installments in Rekap Penjualan
-            if ($db->tableExists('sale_contracts')) {
-                $existingContract = $db->table('sale_contracts')->where('submission_id', $id)->get()->getRowArray();
-                if (! $existingContract) {
-                    $subYm   = ! empty($sub['submitted_at']) ? substr((string) $sub['submitted_at'], 0, 7) : date('Y-m');
-                    $periode = ! empty($sub['periode_label']) ? (string) $sub['periode_label'] : self::indonesianMonthLabel($subYm);
-                    $db->table('sale_contracts')->insert([
-                        'submission_id' => $id,
-                        'unit_code'     => (string) ($sub['unit_code'] ?? ''),
-                        'buyer_name'    => (string) ($sub['buyer_name'] ?? ''),
-                        'price'         => (int) ($sub['price'] ?? 0),
-                        'sales_name'    => (string) ($sub['sales_name'] ?? ''),
-                        'payment_label' => (string) ($sub['payment_method'] ?? ''),
-                        'periode'       => $periode,
-                        'due_date_note' => (string) ($sub['due_date_note'] ?? ''),
-                        'created_at'    => $now,
-                        'updated_at'    => $now,
-                    ]);
-                    $contractId = (int) $db->insertID();
-                    $bookingFee = (int) ($sub['booking_fee'] ?? 0);
-                    if ($contractId > 0 && $bookingFee > 0 && $db->tableExists('payment_schedules')) {
-                        $db->table('payment_schedules')->insert([
-                            'contract_id' => $contractId,
-                            'period_ym'   => $subYm,
-                            'amount_due'  => $bookingFee,
-                            'amount_paid' => $bookingFee,
-                            'status'      => 'Lunas',
-                            'note'        => 'Booking Fee (' . ($sub['submission_code'] ?? '') . ')',
-                            'updated_by'  => $user['username'] ?? 'system',
-                            'created_at'  => $now,
-                            'updated_at'  => $now,
-                        ]);
-                    }
+            if (array_key_exists('payment_method', $in) && trim((string) $in['payment_method']) !== '') {
+                $newPm = trim((string) $in['payment_method']);
+                if ($newPm !== (string) ($sub['payment_method'] ?? '')) {
+                    $changes[]                 = 'Cara Bayar: ' . ($sub['payment_method'] ?? '-') . ' -> ' . $newPm;
+                    $updates['payment_method'] = $newPm;
+                }
+            }
+            if (array_key_exists('price', $in) && $in['price'] !== '' && $in['price'] !== null) {
+                $newPrice = max(0, (int) $in['price']);
+                if ($newPrice > 0 && $newPrice !== (int) ($sub['price'] ?? 0)) {
+                    $changes[]        = 'Harga: Rp ' . number_format((int) ($sub['price'] ?? 0), 0, ',', '.') . ' -> Rp ' . number_format($newPrice, 0, ',', '.');
+                    $updates['price'] = $newPrice;
+                }
+            }
+            if (array_key_exists('booking_fee', $in) && $in['booking_fee'] !== '' && $in['booking_fee'] !== null) {
+                $newFee = max(0, (int) $in['booking_fee']);
+                if ($newFee !== (int) ($sub['booking_fee'] ?? 0)) {
+                    $changes[]              = 'Booking Fee: Rp ' . number_format((int) ($sub['booking_fee'] ?? 0), 0, ',', '.') . ' -> Rp ' . number_format($newFee, 0, ',', '.');
+                    $updates['booking_fee'] = $newFee;
+                }
+            }
+            if (array_key_exists('periode_label', $in) && trim((string) $in['periode_label']) !== '') {
+                $newPer = trim((string) $in['periode_label']);
+                if ($newPer !== (string) ($sub['periode_label'] ?? '')) {
+                    $changes[]                = 'Periode: ' . ($sub['periode_label'] ?? '-') . ' -> ' . $newPer;
+                    $updates['periode_label'] = $newPer;
+                }
+            }
+            if (array_key_exists('due_date_note', $in)) {
+                $newDue = trim((string) $in['due_date_note']);
+                if (preg_match('/^\d{4}-\d{2}-(\d{2})$/', $newDue, $dm)) {
+                    $newDue = 'Setiap Tanggal ' . (int) $dm[1];
+                }
+                if ($newDue !== (string) ($sub['due_date_note'] ?? '')) {
+                    $changes[]                = 'Jatuh Tempo: ' . ($sub['due_date_note'] ?? '-') . ' -> ' . ($newDue !== '' ? $newDue : '-');
+                    $updates['due_date_note'] = $newDue !== '' ? $newDue : null;
+                }
+            }
+            if (array_key_exists('buyer_name', $in) && trim((string) $in['buyer_name']) !== '') {
+                $newBuyer = trim((string) $in['buyer_name']);
+                if ($newBuyer !== (string) ($sub['buyer_name'] ?? '')) {
+                    $changes[]             = 'Pembeli: ' . ($sub['buyer_name'] ?? '-') . ' -> ' . $newBuyer;
+                    $updates['buyer_name'] = $newBuyer;
+                }
+            }
+            if (array_key_exists('buyer_phone', $in) && trim((string) $in['buyer_phone']) !== '') {
+                $newPhone = trim((string) $in['buyer_phone']);
+                if ($newPhone !== (string) ($sub['buyer_phone'] ?? '')) {
+                    $changes[]              = 'No. HP: ' . ($sub['buyer_phone'] ?? '-') . ' -> ' . $newPhone;
+                    $updates['buyer_phone'] = $newPhone;
                 }
             }
 
-            $msg = 'Pengajuan ' . $sub['submission_code'] . ' disetujui penuh (Final) oleh ' . $stageLabel . '. Unit ' . $sub['unit_code'] . ' kini berstatus Terjual.';
+            $historyNote = $note;
+            if ($changes !== []) {
+                $historyNote .= "\nPenyesuaian: " . implode(' | ', $changes);
+            }
+
+            $subModel->update($id, $updates);
+            (new SubmissionApprovalModel())->insert([
+                'submission_id' => $id,
+                'stage_no'      => $currentStage,
+                'stage_label'   => $stageLabel,
+                'decision'      => 'Revisi',
+                'actor_user_id' => $user['id'],
+                'actor_name'    => $user['name'],
+                'actor_role'    => $user['role'],
+                'note'          => $historyNote,
+                'decided_at'    => $now,
+            ]);
+            $msg = 'Pengajuan ' . $sub['submission_code'] . ' dikembalikan ke Sales (' . ($sub['sales_name'] ?? 'Sales') . ') untuk revisi.';
+        } else {
+            (new SubmissionApprovalModel())->insert([
+                'submission_id' => $id,
+                'stage_no'      => $currentStage,
+                'stage_label'   => $stageLabel,
+                'decision'      => $decision === 'approve' ? 'Approved' : 'Rejected',
+                'actor_user_id' => $user['id'],
+                'actor_name'    => $user['name'],
+                'actor_role'    => $user['role'],
+                'note'          => $note !== '' ? $note : 'Disetujui oleh ' . $stageLabel . '.',
+                'decided_at'    => $now,
+            ]);
+
+            if ($decision === 'reject') {
+                $subModel->update($id, [
+                    'status'     => 'Rejected',
+                    'decided_at' => $now,
+                ]);
+                $unitRow      = $unitModel->find((int) $sub['unit_id']);
+                $restoreStat  = ($unitRow && isset($unitRow['is_open']) && (int) $unitRow['is_open'] === 0) ? 'Belum Dibuka' : 'Tersedia';
+                $unitModel->update((int) $sub['unit_id'], ['status' => $restoreStat]);
+                $msg = 'Pengajuan ' . $sub['submission_code'] . ' ditolak oleh ' . $stageLabel . '. Unit ' . $sub['unit_code'] . ' kembali ' . $restoreStat . '.';
+            } elseif ($currentStage < Workflow::FINAL_STAGE) {
+                $nextStage = $currentStage + 1;
+                $subModel->update($id, [
+                    'current_stage' => $nextStage,
+                    'status'        => 'Pending',
+                ]);
+                $nextLabel = Workflow::stageLabel($nextStage);
+                $msg       = 'Pengajuan ' . $sub['submission_code'] . ' disetujui oleh ' . $stageLabel . ' dan diteruskan ke ' . $nextLabel . '.';
+            } else {
+                // Tahap 5 (Direksi) = Final Approval
+                $subModel->update($id, [
+                    'current_stage' => Workflow::FINAL_STAGE + 1,
+                    'status'        => 'Approved',
+                    'decided_at'    => $now,
+                ]);
+                $unitModel->update((int) $sub['unit_id'], ['status' => 'Terjual']);
+
+                // Automatically create linked sale_contracts record so Admin can track installments in Rekap Penjualan
+                if ($db->tableExists('sale_contracts')) {
+                    $existingContract = $db->table('sale_contracts')->where('submission_id', $id)->get()->getRowArray();
+                    if (! $existingContract) {
+                        $subYm   = ! empty($sub['submitted_at']) ? substr((string) $sub['submitted_at'], 0, 7) : date('Y-m');
+                        $periode = ! empty($sub['periode_label']) ? (string) $sub['periode_label'] : self::indonesianMonthLabel($subYm);
+                        $db->table('sale_contracts')->insert([
+                            'submission_id' => $id,
+                            'unit_code'     => (string) ($sub['unit_code'] ?? ''),
+                            'buyer_name'    => (string) ($sub['buyer_name'] ?? ''),
+                            'price'         => (int) ($sub['price'] ?? 0),
+                            'sales_name'    => (string) ($sub['sales_name'] ?? ''),
+                            'payment_label' => (string) ($sub['payment_method'] ?? ''),
+                            'periode'       => $periode,
+                            'due_date_note' => (string) ($sub['due_date_note'] ?? ''),
+                            'created_at'    => $now,
+                            'updated_at'    => $now,
+                        ]);
+                        $contractId = (int) $db->insertID();
+                        $bookingFee = (int) ($sub['booking_fee'] ?? 0);
+                        if ($contractId > 0 && $bookingFee > 0 && $db->tableExists('payment_schedules')) {
+                            $db->table('payment_schedules')->insert([
+                                'contract_id' => $contractId,
+                                'period_ym'   => $subYm,
+                                'amount_due'  => $bookingFee,
+                                'amount_paid' => $bookingFee,
+                                'status'      => 'Lunas',
+                                'note'        => 'Booking Fee (' . ($sub['submission_code'] ?? '') . ')',
+                                'updated_by'  => $user['username'] ?? 'system',
+                                'created_at'  => $now,
+                                'updated_at'  => $now,
+                            ]);
+                        }
+                    }
+                }
+
+                $msg = 'Pengajuan ' . $sub['submission_code'] . ' disetujui penuh (Final) oleh ' . $stageLabel . '. Unit ' . $sub['unit_code'] . ' kini berstatus Terjual.';
+            }
         }
 
         if ($db->transStatus() === false) {
@@ -315,16 +432,128 @@ class SubmissionApi extends BaseApiController
         $db->transCommit();
 
         $fresh                = $subModel->find($id);
-        $fresh['approvals']   = (new SubmissionApprovalModel())->where('submission_id', $id)->orderBy('id', 'ASC')->findAll();
-        $fresh['stage_label'] = Workflow::stageLabel((int) $fresh['current_stage']);
-        $fresh['stage_short'] = Workflow::stageShort((int) $fresh['current_stage']);
-        $fresh['can_decide']  = false;
+        $fresh['approvals']    = (new SubmissionApprovalModel())->where('submission_id', $id)->orderBy('id', 'ASC')->findAll();
+        $fresh['stage_label']  = Workflow::stageLabel((int) $fresh['current_stage']);
+        $fresh['stage_short']  = Workflow::stageShort((int) $fresh['current_stage']);
+        $isActiveAfter         = in_array($fresh['status'], ['Pending', 'Revisi'], true);
+        $fresh['can_decide']   = $isActiveAfter && (int) $fresh['current_stage'] === $myStage;
+        $fresh['can_revisi']   = $fresh['can_decide'] && $myStage === Workflow::FINAL_STAGE;
+        $fresh['can_resubmit'] = false;
 
+        $logAction = match ($decision) {
+            'reject' => 'Tolak Pengajuan',
+            'revisi' => 'Revisi Pengajuan',
+            default  => 'Setujui Pengajuan',
+        };
         $logLvl = $decision === 'reject' ? 'WARNING' : 'INFO';
-        ActivityLogger::log('SUBMISSION', $decision === 'reject' ? 'Tolak Pengajuan' : 'Setujui Pengajuan', $msg . ($note !== '' ? " | Catatan: {$note}" : ''), $logLvl);
+        ActivityLogger::log('SUBMISSION', $logAction, $msg . ($note !== '' ? " | Catatan: {$note}" : ''), $logLvl);
 
         return $this->jsonOk([
             'message'    => $msg,
+            'submission' => $fresh,
+        ]);
+    }
+
+    /**
+     * Allows the owning Sales user to revise and resubmit a submission returned by Direksi.
+     */
+    public function resubmit(int $id): ResponseInterface
+    {
+        if ($denied = $this->requireRoles([Workflow::ROLE_SALES], 'Hanya role Sales yang dapat mengirim ulang revisi pengajuan.')) {
+            return $denied;
+        }
+
+        $subModel = new SubmissionModel();
+        $sub      = $subModel->find($id);
+        if (! $sub) {
+            return $this->jsonError('Data pengajuan tidak ditemukan.', 404);
+        }
+
+        $user = $this->currentUser();
+        if ((int) $sub['sales_user_id'] !== $user['id']) {
+            return $this->jsonError('Anda hanya dapat merevisi pengajuan Anda sendiri.', 403);
+        }
+
+        if (($sub['status'] ?? '') !== 'Revisi' || (int) ($sub['current_stage'] ?? 0) !== 0) {
+            return $this->jsonError('Pengajuan ini tidak sedang menunggu revisi dari Sales.');
+        }
+
+        $in            = $this->input();
+        $buyerName     = trim((string) ($in['buyer_name'] ?? $sub['buyer_name']));
+        $buyerPhone    = trim((string) ($in['buyer_phone'] ?? $sub['buyer_phone']));
+        $paymentMethod = trim((string) ($in['payment_method'] ?? $sub['payment_method']));
+        $periodeLabel  = trim((string) ($in['periode_label'] ?? $sub['periode_label']));
+        $dueDateNote   = trim((string) ($in['due_date_note'] ?? ($sub['due_date_note'] ?? '')));
+        if (preg_match('/^\d{4}-\d{2}-(\d{2})$/', $dueDateNote, $dm)) {
+            $dueDateNote = 'Setiap Tanggal ' . (int) $dm[1];
+        }
+        $price     = max(0, (int) ($in['price'] ?? $sub['price']));
+        $salesNote = trim((string) ($in['sales_note'] ?? ''));
+
+        if ($buyerName === '' || $buyerPhone === '') {
+            return $this->jsonError('Nama pembeli dan nomor HP pembeli wajib diisi.');
+        }
+
+        // Enforce authoritative pricelist price when configured for the unit + scheme
+        $unit = (new UnitModel())->find((int) $sub['unit_id']);
+        if ($unit && ! empty($unit['prices_json'])) {
+            $priceMap = json_decode((string) $unit['prices_json'], true);
+            if (is_array($priceMap) && isset($priceMap[$paymentMethod]) && (int) $priceMap[$paymentMethod] > 0) {
+                $price = (int) $priceMap[$paymentMethod];
+            }
+        }
+        if ($price <= 0) {
+            $price = (int) ($sub['price'] ?? 0);
+        }
+
+        $now = date('Y-m-d H:i:s');
+        $db  = Database::connect();
+        $db->transBegin();
+
+        // Keep booking_fee locked (Sales cannot alter booking_fee)
+        $subModel->update($id, [
+            'buyer_name'     => $buyerName,
+            'buyer_phone'    => $buyerPhone,
+            'payment_method' => $paymentMethod !== '' ? $paymentMethod : (string) $sub['payment_method'],
+            'periode_label'  => $periodeLabel !== '' ? $periodeLabel : (string) $sub['periode_label'],
+            'due_date_note'  => $dueDateNote !== '' ? $dueDateNote : null,
+            'price'          => $price,
+            'sales_note'     => $salesNote !== '' ? $salesNote : ($sub['sales_note'] ?? null),
+            'current_stage'  => 1, // Restart approval chain from SM
+            'status'         => 'Pending',
+        ]);
+
+        (new SubmissionApprovalModel())->insert([
+            'submission_id' => $id,
+            'stage_no'      => 0,
+            'stage_label'   => 'Sales',
+            'decision'      => 'Submitted',
+            'actor_user_id' => $user['id'],
+            'actor_name'    => $user['name'],
+            'actor_role'    => $user['role'],
+            'note'          => $salesNote !== '' ? 'Kirim ulang setelah revisi: ' . $salesNote : 'Pengajuan dikirim ulang oleh Sales setelah revisi Direksi.',
+            'decided_at'    => $now,
+        ]);
+
+        if ($db->transStatus() === false) {
+            $db->transRollback();
+
+            return $this->jsonError('Gagal mengirim ulang revisi pengajuan.', 500);
+        }
+        $db->transCommit();
+
+        $fresh                 = $subModel->find($id);
+        $fresh['approvals']    = (new SubmissionApprovalModel())->where('submission_id', $id)->orderBy('id', 'ASC')->findAll();
+        $fresh['stage_label']  = Workflow::stageLabel(1);
+        $fresh['stage_short']  = Workflow::stageShort(1);
+        $fresh['can_decide']   = false;
+        $fresh['can_revisi']   = false;
+        $fresh['can_resubmit'] = false;
+
+        ActivityLogger::log('SUBMISSION', 'Kirim Ulang Revisi', "Pengajuan {$sub['submission_code']} dikirim ulang oleh Sales ke SM setelah revisi Direksi.", 'INFO');
+
+        return $this->jsonOk([
+            'message'    => 'Revisi pengajuan ' . $sub['submission_code'] . ' berhasil dikirim ulang ke Sales Manager (SM).',
             'submission' => $fresh,
         ]);
     }
@@ -645,13 +874,13 @@ class SubmissionApi extends BaseApiController
         $filtered = array_values(array_filter($rows, static function (array $s) use ($statusParam, $qLower, $myStage): bool {
             $status = (string) ($s['status'] ?? 'Pending');
             $stage  = (int) ($s['current_stage'] ?? 1);
-            $canDec = $myStage !== null && $status === 'Pending' && $stage === $myStage;
+            $canDec = $myStage !== null && in_array($status, ['Pending', 'Revisi'], true) && $stage === $myStage;
 
             if ($statusParam === 'mine') {
                 if (! $canDec) {
                     return false;
                 }
-            } elseif (in_array($statusParam, ['Pending', 'Approved', 'Rejected'], true)) {
+            } elseif (in_array($statusParam, ['Pending', 'Revisi', 'Approved', 'Rejected'], true)) {
                 if ($status !== $statusParam) {
                     return false;
                 }
@@ -960,6 +1189,7 @@ class SubmissionApi extends BaseApiController
             'Lunas'    => 'Lunas',
             'Approved' => 'Disetujui / Berjalan',
             'Pending'  => 'Diproses',
+            'Revisi'   => 'Revisi (Direksi)',
             'Rejected' => 'Ditolak',
             'mine'     => 'Menunggu Saya',
             default    => $status,

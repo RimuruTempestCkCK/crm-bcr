@@ -3,16 +3,19 @@
 namespace App\Libraries;
 
 /**
- * Single source of truth for roles and the 4-stage approval chain:
- * Sales (0) -> Admin (1) -> SM (2) -> GM (3) -> DM (4).
+ * Single source of truth for roles and the 5-stage approval chain:
+ * Sales (0) -> SM (1) -> GM (2) -> DM (3) -> COO (4) -> Direksi (5).
+ * Admin does NOT perform approval.
  */
 class Workflow
 {
-    public const ROLE_SALES = 'Sales';
-    public const ROLE_ADMIN = 'Admin';
-    public const ROLE_SM    = 'SM';
-    public const ROLE_GM    = 'GM';
-    public const ROLE_DM    = 'DM';
+    public const ROLE_SALES   = 'Sales';
+    public const ROLE_ADMIN   = 'Admin';
+    public const ROLE_SM      = 'SM';
+    public const ROLE_GM      = 'GM';
+    public const ROLE_DM      = 'DM';
+    public const ROLE_COO     = 'COO';
+    public const ROLE_DIREKSI = 'Direksi';
 
     public const ALL_ROLES = [
         self::ROLE_SALES,
@@ -20,45 +23,54 @@ class Workflow
         self::ROLE_SM,
         self::ROLE_GM,
         self::ROLE_DM,
+        self::ROLE_COO,
+        self::ROLE_DIREKSI,
     ];
 
     public const ROLE_LABELS = [
-        self::ROLE_SALES => 'Sales',
-        self::ROLE_ADMIN => 'Admin',
-        self::ROLE_SM    => 'Sales Manager (SM)',
-        self::ROLE_GM    => 'General Manager (GM)',
-        self::ROLE_DM    => 'Direktur Marketing (DM)',
+        self::ROLE_SALES   => 'Sales',
+        self::ROLE_ADMIN   => 'Admin',
+        self::ROLE_SM      => 'Sales Manager (SM)',
+        self::ROLE_GM      => 'General Manager (GM)',
+        self::ROLE_DM      => 'Direktur Marketing (DM)',
+        self::ROLE_COO     => 'Chief Operating Officer (COO)',
+        self::ROLE_DIREKSI => 'Direksi',
     ];
 
     public const ROLE_SHORT_LABELS = [
-        self::ROLE_SALES => 'Sales',
-        self::ROLE_ADMIN => 'Admin',
-        self::ROLE_SM    => 'SM',
-        self::ROLE_GM    => 'GM',
-        self::ROLE_DM    => 'DM',
+        self::ROLE_SALES   => 'Sales',
+        self::ROLE_ADMIN   => 'Admin',
+        self::ROLE_SM      => 'SM',
+        self::ROLE_GM      => 'GM',
+        self::ROLE_DM      => 'DM',
+        self::ROLE_COO     => 'COO',
+        self::ROLE_DIREKSI => 'Direksi',
     ];
 
     /**
      * Approval stages in strict sequential order.
      */
     public const STAGES = [
-        1 => ['role' => self::ROLE_ADMIN, 'short' => 'Admin', 'label' => 'Admin'],
-        2 => ['role' => self::ROLE_SM,    'short' => 'SM',    'label' => 'Sales Manager (SM)'],
-        3 => ['role' => self::ROLE_GM,    'short' => 'GM',    'label' => 'General Manager (GM)'],
-        4 => ['role' => self::ROLE_DM,    'short' => 'DM',    'label' => 'Direktur Marketing (DM)'],
+        1 => ['role' => self::ROLE_SM,      'short' => 'SM',      'label' => 'Sales Manager (SM)'],
+        2 => ['role' => self::ROLE_GM,      'short' => 'GM',      'label' => 'General Manager (GM)'],
+        3 => ['role' => self::ROLE_DM,      'short' => 'DM',      'label' => 'Direktur Marketing (DM)'],
+        4 => ['role' => self::ROLE_COO,     'short' => 'COO',     'label' => 'Chief Operating Officer (COO)'],
+        5 => ['role' => self::ROLE_DIREKSI, 'short' => 'Direksi', 'label' => 'Direksi'],
     ];
 
-    public const FINAL_STAGE = 4;
+    public const FINAL_STAGE = 5;
 
     public static function normalizeRole(?string $role): string
     {
         return match (strtolower(trim((string) $role))) {
-            'sales'                                 => self::ROLE_SALES,
-            'admin', 'superadmin'                   => self::ROLE_ADMIN,
-            'sm', 'sales manager', 'manager'        => self::ROLE_SM,
-            'gm', 'general manager', 'approver'     => self::ROLE_GM,
-            'dm', 'direktur marketing', 'direksi'   => self::ROLE_DM,
-            default                                 => '',
+            'sales'                                     => self::ROLE_SALES,
+            'admin', 'superadmin'                       => self::ROLE_ADMIN,
+            'sm', 'sales manager', 'manager'            => self::ROLE_SM,
+            'gm', 'general manager', 'approver'         => self::ROLE_GM,
+            'dm', 'direktur marketing'                  => self::ROLE_DM,
+            'coo', 'chief operating officer'            => self::ROLE_COO,
+            'direksi', 'director', 'dirut', 'direktur'  => self::ROLE_DIREKSI,
+            default                                     => '',
         };
     }
 

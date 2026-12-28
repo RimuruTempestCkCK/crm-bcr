@@ -20,9 +20,12 @@ class UnitModel extends Model
         'cluster_name',
         'block',
         'unit_type',
+        'category',
         'land_area',
         'building_area',
         'base_price',
+        'prices_json',
+        'is_open',
         'status',
         'notes',
     ];

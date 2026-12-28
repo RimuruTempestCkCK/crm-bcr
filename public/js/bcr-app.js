@@ -1,7 +1,7 @@
 /* Bumi Citra Regency — Pengajuan & Approval App (Adminator 2026 UI) */
 (function () {
   const cfg = window.BCR_CONFIG || {};
-  const PAGE_SIZE = 10;
+  const PAGE_SIZE = 50;
   const DASH_PAGE_SIZE = 5;
 
   const state = {
@@ -32,10 +32,24 @@
   };
 
   const STAGES = [
-    { no: 1, short: 'Admin', label: 'Admin', color: 'var(--info)' },
-    { no: 2, short: 'SM', label: 'Sales Manager (SM)', color: 'var(--warning)' },
-    { no: 3, short: 'GM', label: 'General Manager (GM)', color: 'var(--purple)' },
-    { no: 4, short: 'DM', label: 'Direktur Marketing (DM)', color: 'var(--success)' },
+    { no: 1, short: 'SM', label: 'Sales Manager (SM)', color: 'var(--info)' },
+    { no: 2, short: 'GM', label: 'General Manager (GM)', color: 'var(--warning)' },
+    { no: 3, short: 'DM', label: 'Direktur Marketing (DM)', color: 'var(--purple)' },
+    { no: 4, short: 'COO', label: 'Chief Operating Officer (COO)', color: 'var(--info)' },
+    { no: 5, short: 'Direksi', label: 'Direksi', color: 'var(--success)' },
+  ];
+
+  const PAYMENT_METHODS = [
+    'Cash Keras',
+    'KPR',
+    'Cash Bertahap 12X',
+    'Cash Bertahap 24X',
+    'Cash Bertahap 36X',
+    'Cash Bertahap 48X',
+    'Cash Bertahap 60X',
+    'Cash Bertahap 72X',
+    'Cash Bertahap 88X',
+    'Cash Bertahap 120X',
   ];
 
   const esc = (v) =>
@@ -180,6 +194,7 @@
     const s = String(status || '').toLowerCase();
     if (s === 'approved' || s === 'disetujui') return `<span class="badge success dot">Disetujui</span>`;
     if (s === 'rejected' || s === 'ditolak') return `<span class="badge danger dot">Ditolak</span>`;
+    if (s === 'revisi') return `<span class="badge bcr-badge-hold dot">Revisi (Direksi)</span>`;
     const who = String(stageShort || '').trim();
     const label = who ? `Menunggu Approval ${who}` : 'Menunggu Approval';
     return `<span class="badge warning dot">${esc(label)}</span>`;
@@ -188,6 +203,7 @@
   function normalizeUnitStatus(status) {
     const s = String(status || '').trim().toLowerCase();
     if (s === 'tersedia') return 'Tersedia';
+    if (s === 'belum dibuka' || s === 'tidak tersedia' || s === 'hold') return 'Belum Dibuka';
     if (s === 'menunggu approval' || s.includes('menunggu') || s.includes('pending') || s.includes('booking')) return 'Menunggu Approval';
     if (s === 'terjual') return 'Terjual';
     return 'Tersedia';
@@ -196,6 +212,7 @@
   function unitBadge(status, pendingStageShort = '') {
     const st = normalizeUnitStatus(status);
     if (st === 'Tersedia') return `<span class="badge success dot">Tersedia</span>`;
+    if (st === 'Belum Dibuka') return `<span class="badge bcr-badge-hold dot">Belum Dibuka</span>`;
     if (st === 'Menunggu Approval') {
       const who = String(pendingStageShort || '').trim();
       const label = who ? `Menunggu Approval ${who}` : 'Menunggu Approval';
@@ -219,7 +236,7 @@
           else cls = 'is-done';
         } else if (st === 'Rejected' && Number(rejStage) === stg.no) {
           cls = 'is-rej';
-        } else if (st === 'Pending' && stg.no === curr) {
+        } else if ((st === 'Pending' || st === 'Revisi') && stg.no === curr) {
           cls = 'is-curr';
         }
         return (
@@ -300,10 +317,11 @@
       const k = data.kpi || {};
       const myStage = cfg.user.approvalStage;
       const myRole = cfg.user.role || '';
-      const isSales = myStage === null;
+      const isSales = Boolean(cfg.user.isSales);
+      const isAdmin = Boolean(cfg.user.isAdmin);
 
-      const firstLabel = isSales ? 'Pengajuan Saya' : `Menunggu ${myRole}`;
-      const firstVal = isSales ? (k.submissions_total ?? 0) : (k.my_queue ?? 0);
+      const firstLabel = isSales ? 'Pengajuan Saya' : isAdmin ? 'Total Pengajuan' : `Menunggu ${myRole}`;
+      const firstVal = (isSales || isAdmin) ? (k.submissions_total ?? 0) : (k.my_queue ?? 0);
       const soldLabel = isSales ? 'Disetujui' : 'Terjual';
       const soldVal = isSales ? (k.submissions_approved ?? 0) : (k.sold_total ?? k.submissions_approved ?? 0);
 
@@ -607,8 +625,8 @@
           <td class="cell-price">${esc(rp(s.price))}</td>
           <td>${renderMiniSteps(s)}</td>
           <td style="text-align:end">
-            <button type="button" class="btn btn--sm ${s.can_decide ? 'btn--primary' : 'btn--ghost'}" onclick="BCR.openSubmissionDetail(${s.id})">
-              ${s.can_decide ? 'Proses' : 'Detail'}
+            <button type="button" class="btn btn--sm ${(s.can_decide || s.can_resubmit) ? 'btn--primary' : 'btn--ghost'}" onclick="BCR.openSubmissionDetail(${s.id})">
+              ${s.can_resubmit ? 'Revisi' : s.can_decide ? 'Proses' : 'Detail'}
             </button>
           </td>
         </tr>`
@@ -659,7 +677,7 @@
     const q = (document.getElementById('sub-search')?.value || '').trim().toLowerCase();
     return state.submissions.filter((s) => {
       if (state.subFilter === 'mine' && !s.can_decide) return false;
-      if (['Pending', 'Approved', 'Rejected'].includes(state.subFilter) && s.status !== state.subFilter) return false;
+      if (['Pending', 'Revisi', 'Approved', 'Rejected'].includes(state.subFilter) && s.status !== state.subFilter) return false;
       if (q) {
         const hay = `${s.submission_code || ''} ${s.unit_code || ''} ${s.buyer_name || ''} ${s.buyer_phone || ''} ${s.sales_name || ''} ${s.payment_method || ''} ${s.periode_label || ''} ${s.due_date_note || ''}`.toLowerCase();
         if (!hay.includes(q)) return false;
@@ -683,7 +701,7 @@
   function printSubmissionsList() {
     const list = getFilteredSubmissions();
     const q = (document.getElementById('sub-search')?.value || '').trim();
-    const stLabels = { all: 'Semua Status', mine: 'Menunggu Saya', Pending: 'Diproses', Approved: 'Disetujui', Rejected: 'Ditolak' };
+    const stLabels = { all: 'Semua Status', mine: 'Menunggu Saya', Pending: 'Diproses', Revisi: 'Revisi (Direksi)', Approved: 'Disetujui', Rejected: 'Ditolak' };
     const filterInfo = [stLabels[state.subFilter] || state.subFilter];
     if (q) filterInfo.push(`Pencarian: "${q}"`);
 
@@ -759,8 +777,8 @@
           <td>${renderMiniSteps(s)}</td>
           <td>${statusBadge(s.status, s.stage_short)}</td>
           <td style="text-align:end">
-            <button type="button" class="btn btn--sm ${s.can_decide ? 'btn--primary' : 'btn--ghost'}" onclick="BCR.openSubmissionDetail(${s.id})">
-              ${s.can_decide ? 'Proses' : 'Detail'}
+            <button type="button" class="btn btn--sm ${(s.can_decide || s.can_resubmit) ? 'btn--primary' : 'btn--ghost'}" onclick="BCR.openSubmissionDetail(${s.id})">
+              ${s.can_resubmit ? 'Revisi' : s.can_decide ? 'Proses' : 'Detail'}
             </button>
           </td>
         </tr>`
@@ -768,13 +786,67 @@
       .join('');
   }
 
+  function buildPeriodeOptions(selectedLabel = '') {
+    const monthsId = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+    const now = new Date();
+    const labels = [];
+    for (let i = 0; i < 24; i++) {
+      const d = new Date(now.getFullYear(), now.getMonth() + i, 1);
+      labels.push(`${monthsId[d.getMonth()]} ${d.getFullYear()}`);
+    }
+    const sel = String(selectedLabel || '').trim();
+    if (sel && !labels.includes(sel)) {
+      labels.unshift(sel);
+    }
+    return labels
+      .map((label, i) => `<option value="${esc(label)}" ${(sel ? label === sel : i === 0) ? 'selected' : ''}>${esc(label)}</option>`)
+      .join('');
+  }
+
+  function dueDateToIso(dueStr) {
+    const s = String(dueStr || '').trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+    const m = s.match(/(\d{1,2})/);
+    if (!m) return '';
+    const day = Math.min(31, Math.max(1, Number(m[1])));
+    const now = new Date();
+    const maxDay = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+    const safeDay = Math.min(day, maxDay);
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(safeDay).padStart(2, '0')}`;
+  }
+
+  function syncRevDueDateHint() {
+    const el = document.getElementById('rev_due_date_note');
+    const hint = document.getElementById('rev_due_date_hint');
+    if (!hint) return;
+    const label = formatDueDateNote(el?.value || '');
+    hint.textContent = label ? `Format tersimpan: ${label}` : 'Pilih tanggal jatuh tempo bulanan.';
+  }
+
+  function formatDueDateNote(dateStr) {
+    if (!dateStr) return '';
+    const m = String(dateStr).match(/^\d{4}-\d{2}-(\d{2})$/);
+    if (!m) return String(dateStr).trim();
+    return `Setiap Tanggal ${Number(m[1])}`;
+  }
+
+  function syncDueDateHint() {
+    const el = document.getElementById('sub_due_date_note');
+    const hint = document.getElementById('sub_due_date_hint');
+    if (!hint) return;
+    const label = formatDueDateNote(el?.value || '');
+    hint.textContent = label ? `Format tersimpan: ${label}` : 'Pilih tanggal jatuh tempo bulanan.';
+  }
+
+  const DEFAULT_BOOKING_FEE = 5000000;
+
   async function openNewSubmission(preselectUnitId = null) {
     try {
       const data = await api('/api/units');
       state.units = data.units || [];
-      const available = state.units.filter((u) => String(u.status).toLowerCase() === 'tersedia');
+      const available = state.units.filter((u) => normalizeUnitStatus(u.status) === 'Tersedia' && Number(u.is_open ?? 1) === 1);
       if (available.length === 0) {
-        toast('Belum ada unit rumah berstatus Tersedia.', true);
+        toast('Belum ada unit rumah yang dibuka dan berstatus Tersedia.', true);
         return;
       }
       const opts = available
@@ -783,7 +855,8 @@
             `<option value="${u.id}" data-price="${u.base_price}" ${Number(preselectUnitId) === Number(u.id) ? 'selected' : ''}>${esc(u.code)} - ${esc(u.cluster_name)} (${esc(u.unit_type)}) · ${esc(rp(u.base_price))}</option>`
         )
         .join('');
-      const firstUnit = available.find((u) => Number(u.id) === Number(preselectUnitId)) || available[0];
+      const pmOpts = PAYMENT_METHODS.map((pm) => `<option value="${esc(pm)}">${esc(pm)}</option>`).join('');
+      const todayIso = localIsoDate(new Date());
 
       openModal(
         'Buat Pengajuan Unit',
@@ -791,7 +864,7 @@
         <form id="new-sub-form" onsubmit="BCR.submitNewSubmission(event)">
           <div class="form-grid">
             <div class="field span-2">
-              <label class="field-label" for="sub_unit_id">Unit Rumah</label>
+              <label class="field-label" for="sub_unit_id">Unit Rumah (Hanya unit yang sudah dibuka &amp; Tersedia)</label>
               <select id="sub_unit_id" name="unit_id" class="select" required onchange="BCR.syncUnitPrice()">
                 ${opts}
               </select>
@@ -805,32 +878,31 @@
               <input id="sub_buyer_phone" name="buyer_phone" class="input" placeholder="08xxxxxxxxxx" required />
             </div>
             <div class="field">
-              <label class="field-label" for="sub_payment_method">Cara Bayar</label>
-              <input id="sub_payment_method" name="payment_method" class="input" list="bcr-payment-presets" placeholder="Contoh: KPR DP 0% / Cash Keras" value="KPR DP 0%" required />
-              <datalist id="bcr-payment-presets">
-                <option value="KPR DP 0%"></option>
-                <option value="KPR DP 10%"></option>
-                <option value="KPR DP 20% dicicil 24 bulan"></option>
-                <option value="Cash Keras"></option>
-                <option value="Installment 36 bulan"></option>
-                <option value="Installment 10 Tahun"></option>
-              </datalist>
+              <label class="field-label" for="sub_payment_method">Cara Bayar (Pricelist)</label>
+              <select id="sub_payment_method" name="payment_method" class="select" required onchange="BCR.syncUnitPrice()">
+                ${pmOpts}
+              </select>
             </div>
             <div class="field">
               <label class="field-label" for="sub_periode_label">Periode</label>
-              <input id="sub_periode_label" name="periode_label" class="input" placeholder="Contoh: Desember 2026" />
+              <select id="sub_periode_label" name="periode_label" class="select" required>
+                ${buildPeriodeOptions()}
+              </select>
             </div>
             <div class="field">
               <label class="field-label" for="sub_due_date_note">Jatuh Tempo</label>
-              <input id="sub_due_date_note" name="due_date_note" class="input" placeholder="Contoh: Setiap Tanggal 25 / Lunas" />
+              <input id="sub_due_date_note" name="due_date_note" class="input" type="date" value="${esc(todayIso)}" required onchange="BCR.syncDueDateHint()" />
+              <div id="sub_due_date_hint" style="font-size:11.5px;color:var(--t-muted);margin-top:4px"></div>
             </div>
             <div class="field">
               <label class="field-label" for="sub_price">Nilai Jual (Rp)</label>
-              <input id="sub_price" name="price" class="input" type="number" min="0" value="${esc(firstUnit.base_price)}" required />
+              <input id="sub_price" name="price" class="input" type="number" min="0" value="0" required />
+              <div id="sub_price_hint" style="font-size:11.5px;color:var(--t-muted);margin-top:4px"></div>
             </div>
             <div class="field">
               <label class="field-label" for="sub_booking_fee">Booking Fee (Rp)</label>
-              <input id="sub_booking_fee" name="booking_fee" class="input" type="number" min="0" value="5000000" />
+              <input id="sub_booking_fee" name="booking_fee" class="input" type="number" min="0" value="${DEFAULT_BOOKING_FEE}" ${cfg.user.isAdmin ? '' : 'readonly'} />
+              <div style="font-size:11.5px;color:var(--t-muted);margin-top:4px">${cfg.user.isAdmin ? 'Dapat diatur oleh Admin.' : 'Ditetapkan sistem (hanya Admin / Direksi saat revisi).'}</div>
             </div>
             <div class="field span-2">
               <label class="field-label" for="sub_sales_note">Catatan (opsional)</label>
@@ -842,16 +914,35 @@
         <button type="button" class="btn btn--ghost" onclick="BCR.closeModal()">Batal</button>
         <button type="submit" form="new-sub-form" class="btn btn--primary">Kirim Pengajuan</button>`
       );
+      syncUnitPrice();
+      syncDueDateHint();
     } catch (e) {
       toast(e.message, true);
     }
   }
 
   function syncUnitPrice() {
-    const sel = document.getElementById('sub_unit_id');
-    const opt = sel?.options[sel.selectedIndex];
+    const unitSel = document.getElementById('sub_unit_id');
+    const pmSel = document.getElementById('sub_payment_method');
     const priceInput = document.getElementById('sub_price');
-    if (opt && priceInput) priceInput.value = opt.dataset.price || 0;
+    const hintEl = document.getElementById('sub_price_hint');
+    if (!unitSel || !priceInput) return;
+
+    const unit = state.units.find((u) => Number(u.id) === Number(unitSel.value));
+    const pm = pmSel ? pmSel.value : '';
+    const priceMap = unit && unit.prices && typeof unit.prices === 'object' ? unit.prices : {};
+    const exactPrice = pm && Number(priceMap[pm] || 0) > 0 ? Number(priceMap[pm]) : 0;
+
+    if (exactPrice > 0) {
+      priceInput.value = exactPrice;
+      priceInput.readOnly = true;
+      if (hintEl) hintEl.textContent = `Otomatis sesuai pricelist ${pm}: ${rp(exactPrice)}`;
+    } else {
+      const fallback = Number(unit?.base_price || 0);
+      priceInput.value = fallback;
+      priceInput.readOnly = false;
+      if (hintEl) hintEl.textContent = fallback > 0 ? `Harga dasar unit: ${rp(fallback)} (skema belum ada di pricelist)` : 'Masukkan harga sesuai kesepakatan.';
+    }
   }
 
   async function submitNewSubmission(e) {
@@ -866,9 +957,9 @@
           buyer_phone: form.buyer_phone.value.trim(),
           payment_method: form.payment_method.value.trim(),
           periode_label: form.periode_label.value.trim(),
-          due_date_note: form.due_date_note.value.trim(),
+          due_date_note: formatDueDateNote(form.due_date_note.value),
           price: Number(form.price.value || 0),
-          booking_fee: Number(form.booking_fee.value || 0),
+          booking_fee: Number(form.booking_fee.value || DEFAULT_BOOKING_FEE),
           sales_note: form.sales_note.value.trim(),
         }),
       });
@@ -892,7 +983,7 @@
           : logs
               .map((l) => {
                 const dec = String(l.decision || '').toLowerCase();
-                const decText = dec === 'submitted' ? 'Diajukan' : dec === 'approved' ? 'Disetujui' : 'Ditolak';
+                const decText = dec === 'submitted' ? 'Diajukan' : dec === 'approved' ? 'Disetujui' : dec === 'revisi' ? 'Revisi' : 'Ditolak';
                 return `
                   <div class="bcr-tl-item ${dec}">
                     <div class="bcr-tl-top">
@@ -900,28 +991,125 @@
                       <span style="font-size:12px;color:var(--t-muted)">${esc(fmtDate(l.decided_at))}</span>
                     </div>
                     <div style="font-size:12px;color:var(--t-muted)">Oleh: ${esc(l.actor_name)} (${esc(l.actor_role)})</div>
-                    <div class="bcr-tl-note">${esc(l.note || '-')}</div>
+                    <div class="bcr-tl-note" style="white-space:pre-wrap">${esc(l.note || '-')}</div>
                   </div>`;
               })
               .join('');
+
+      const revisiFieldsHtml = s.can_revisi
+        ? `
+          <div id="rev-fields-wrap" style="display:none;margin-top:10px;padding:12px;border:1px solid var(--border);border-radius:8px;background:var(--bg-card)">
+            <div style="font-weight:600;font-size:12.5px;margin-bottom:10px">Penyesuaian Data (Khusus Direksi)</div>
+            <div class="form-grid">
+              <div class="field">
+                <label class="field-label" for="rev_buyer_name">Nama Pembeli</label>
+                <input id="rev_buyer_name" class="input" value="${esc(s.buyer_name || '')}" />
+              </div>
+              <div class="field">
+                <label class="field-label" for="rev_buyer_phone">No. HP Pembeli</label>
+                <input id="rev_buyer_phone" class="input" value="${esc(s.buyer_phone || '')}" />
+              </div>
+              <div class="field">
+                <label class="field-label" for="rev_payment_method">Cara Bayar</label>
+                <input id="rev_payment_method" class="input" list="bcr-rev-pm-list" value="${esc(s.payment_method || '')}" />
+                <datalist id="bcr-rev-pm-list">
+                  ${PAYMENT_METHODS.map((pm) => `<option value="${esc(pm)}"></option>`).join('')}
+                </datalist>
+              </div>
+              <div class="field">
+                <label class="field-label" for="rev_price">Nilai Jual (Rp)</label>
+                <input id="rev_price" class="input" type="number" min="0" value="${Number(s.price || 0)}" />
+              </div>
+              <div class="field">
+                <label class="field-label" for="rev_booking_fee">Booking Fee (Rp)</label>
+                <input id="rev_booking_fee" class="input" type="number" min="0" value="${Number(s.booking_fee || 0)}" />
+              </div>
+              <div class="field">
+                <label class="field-label" for="rev_periode_label">Periode</label>
+                <select id="rev_periode_label" class="select">
+                  ${buildPeriodeOptions(s.periode_label || '')}
+                </select>
+              </div>
+              <div class="field span-2">
+                <label class="field-label" for="rev_due_date_note">Jatuh Tempo</label>
+                <input id="rev_due_date_note" class="input" type="date" value="${esc(dueDateToIso(s.due_date_note || ''))}" onchange="BCR.syncRevDueDateHint()" />
+                <div id="rev_due_date_hint" style="font-size:11.5px;color:var(--t-muted);margin-top:4px">${s.due_date_note ? `Format tersimpan: ${esc(s.due_date_note)}` : 'Pilih tanggal jatuh tempo bulanan.'}</div>
+              </div>
+            </div>
+            <div class="form-actions" style="margin-top:10px">
+              <button type="button" class="btn btn--ghost btn--sm" onclick="BCR.toggleRevisiForm(false)">Batal</button>
+              <button type="button" class="btn btn--primary btn--sm" onclick="BCR.submitDecision(${s.id}, 'revisi')">Simpan Revisi</button>
+            </div>
+          </div>`
+        : '';
 
       const decisionHtml = s.can_decide
         ? `
           <div class="bcr-decision">
             <strong>Keputusan Tahap ${esc(s.current_stage)}: ${esc(s.stage_label)}</strong>
             <div class="field">
-              <label class="field-label" for="dec_note">Catatan (wajib jika menolak)</label>
+              <label class="field-label" for="dec_note">Catatan (wajib jika menolak atau revisi)</label>
               <textarea id="dec_note" class="textarea" placeholder="Tulis catatan..."></textarea>
             </div>
-            <div class="form-actions" style="margin-top:0">
+            <div class="form-actions" style="margin-top:0;flex-wrap:wrap;gap:8px">
               <button type="button" class="btn btn--primary" onclick="BCR.submitDecision(${s.id}, 'approve')">Setujui</button>
+              ${s.can_revisi ? `<button type="button" class="btn btn--ghost" onclick="BCR.toggleRevisiForm(true)">Revisi</button>` : ''}
               <button type="button" class="btn btn--danger" onclick="BCR.submitDecision(${s.id}, 'reject')">Tolak</button>
             </div>
+            ${revisiFieldsHtml}
           </div>`
         : '';
 
-      const pendingInfoHtml = s.status === 'Pending' && s.stage_label
-        ? `<div style="font-size:12.5px;color:var(--t-muted);margin-top:6px">Menunggu approval dari: <strong style="color:var(--t-base)">${esc(s.stage_label)}</strong></div>`
+      const lastRevisi = [...logs].reverse().find((l) => String(l.decision || '').toLowerCase() === 'revisi');
+      const resubmitHtml = s.can_resubmit
+        ? `
+          <div class="bcr-decision">
+            <strong>Perlu Revisi &amp; Kirim Ulang oleh Sales</strong>
+            ${lastRevisi ? `<div class="alert warning" style="margin:8px 0 10px;padding:10px 12px;font-size:12.5px;white-space:pre-wrap"><strong>Catatan Direksi (${esc(lastRevisi.actor_name)}):</strong>\n${esc(lastRevisi.note || '-')}</div>` : ''}
+            <form id="resubmit-sub-form" onsubmit="BCR.submitResubmit(event, ${s.id})">
+              <div class="form-grid">
+                <div class="field">
+                  <label class="field-label" for="rs_buyer_name">Nama Pembeli</label>
+                  <input id="rs_buyer_name" name="buyer_name" class="input" value="${esc(s.buyer_name || '')}" required />
+                </div>
+                <div class="field">
+                  <label class="field-label" for="rs_buyer_phone">No. HP / WhatsApp</label>
+                  <input id="rs_buyer_phone" name="buyer_phone" class="input" value="${esc(s.buyer_phone || '')}" required />
+                </div>
+                <div class="field">
+                  <label class="field-label" for="rs_payment_method">Cara Bayar (Pricelist)</label>
+                  <select id="rs_payment_method" name="payment_method" class="select" required onchange="BCR.syncResubmitPrice(${Number(s.unit_id || 0)})">
+                    ${PAYMENT_METHODS.map((pm) => `<option value="${esc(pm)}" ${pm === s.payment_method ? 'selected' : ''}>${esc(pm)}</option>`).join('')}
+                  </select>
+                </div>
+                <div class="field">
+                  <label class="field-label" for="rs_periode_label">Periode</label>
+                  <select id="rs_periode_label" name="periode_label" class="select" required>
+                    ${buildPeriodeOptions(s.periode_label || '')}
+                  </select>
+                </div>
+                <div class="field">
+                  <label class="field-label" for="rs_due_date_note">Jatuh Tempo</label>
+                  <input id="rs_due_date_note" name="due_date_note" class="input" type="date" value="${esc(dueDateToIso(s.due_date_note || ''))}" required />
+                </div>
+                <div class="field">
+                  <label class="field-label" for="rs_price">Nilai Jual (Rp)</label>
+                  <input id="rs_price" name="price" class="input" type="number" min="0" value="${Number(s.price || 0)}" required />
+                </div>
+                <div class="field span-2">
+                  <label class="field-label" for="rs_sales_note">Catatan Sales (tanggapan revisi)</label>
+                  <textarea id="rs_sales_note" name="sales_note" class="textarea" placeholder="Jelaskan perbaikan yang telah dilakukan..."></textarea>
+                </div>
+              </div>
+              <div class="form-actions" style="margin-top:10px">
+                <button type="submit" class="btn btn--primary">Kirim Ulang ke SM</button>
+              </div>
+            </form>
+          </div>`
+        : '';
+
+      const pendingInfoHtml = (s.status === 'Pending' || s.status === 'Revisi') && s.stage_label
+        ? `<div style="font-size:12.5px;color:var(--t-muted);margin-top:6px">${s.status === 'Revisi' ? 'Dikembalikan ke:' : 'Tahap aktif:'} <strong style="color:var(--t-base)">${esc(s.stage_label)}</strong></div>`
         : '';
 
       openModal(
@@ -945,6 +1133,7 @@
           ${pendingInfoHtml}
         </div>
         ${decisionHtml}
+        ${resubmitHtml}
         <div>
           <div style="font-weight:600;font-size:13px;margin-bottom:6px">Riwayat Catatan</div>
           <div class="bcr-timeline">${timelineHtml}</div>
@@ -956,17 +1145,81 @@
     }
   }
 
+  async function syncResubmitPrice(unitId) {
+    const pmSel = document.getElementById('rs_payment_method');
+    const priceInput = document.getElementById('rs_price');
+    if (!pmSel || !priceInput) return;
+    if (!state.units || state.units.length === 0) {
+      try {
+        const data = await api('/api/units');
+        state.units = data.units || [];
+      } catch (e) {
+        return;
+      }
+    }
+    const unit = state.units.find((u) => Number(u.id) === Number(unitId));
+    const pm = pmSel.value || '';
+    const priceMap = unit && unit.prices && typeof unit.prices === 'object' ? unit.prices : {};
+    const exactPrice = pm && Number(priceMap[pm] || 0) > 0 ? Number(priceMap[pm]) : 0;
+    if (exactPrice > 0) {
+      priceInput.value = exactPrice;
+      priceInput.readOnly = true;
+    } else {
+      priceInput.readOnly = false;
+    }
+  }
+
+  async function submitResubmit(e, id) {
+    e.preventDefault();
+    const f = e.target;
+    try {
+      const data = await api(`/api/submissions/${id}/resubmit`, {
+        method: 'POST',
+        body: JSON.stringify({
+          buyer_name: f.buyer_name.value.trim(),
+          buyer_phone: f.buyer_phone.value.trim(),
+          payment_method: f.payment_method.value,
+          periode_label: f.periode_label.value,
+          due_date_note: formatDueDateNote(f.due_date_note.value),
+          price: Number(f.price.value || 0),
+          sales_note: f.sales_note.value.trim(),
+        }),
+      });
+      closeModal();
+      toast(data.message || 'Revisi berhasil dikirim ulang ke SM.');
+      refreshCurrentPage();
+    } catch (err) {
+      toast(err.message, true);
+    }
+  }
+
+  function toggleRevisiForm(show) {
+    const wrap = document.getElementById('rev-fields-wrap');
+    if (wrap) wrap.style.display = show ? 'block' : 'none';
+    if (show) document.getElementById('dec_note')?.focus();
+  }
+
   async function submitDecision(id, decision) {
     const note = (document.getElementById('dec_note')?.value || '').trim();
-    if (decision === 'reject' && note === '') {
-      toast('Catatan wajib diisi saat menolak pengajuan.', true);
+    if ((decision === 'reject' || decision === 'revisi') && note === '') {
+      toast(decision === 'revisi' ? 'Catatan revisi wajib diisi oleh Direksi.' : 'Catatan wajib diisi saat menolak pengajuan.', true);
       document.getElementById('dec_note')?.focus();
       return;
+    }
+    const payload = { decision, note };
+    if (decision === 'revisi') {
+      payload.buyer_name = (document.getElementById('rev_buyer_name')?.value || '').trim();
+      payload.buyer_phone = (document.getElementById('rev_buyer_phone')?.value || '').trim();
+      payload.payment_method = (document.getElementById('rev_payment_method')?.value || '').trim();
+      payload.price = Number(document.getElementById('rev_price')?.value || 0);
+      payload.booking_fee = Number(document.getElementById('rev_booking_fee')?.value || 0);
+      payload.periode_label = (document.getElementById('rev_periode_label')?.value || '').trim();
+      payload.due_date_note = formatDueDateNote(document.getElementById('rev_due_date_note')?.value || '');
     }
     try {
       const data = await api(`/api/submissions/${id}/decide`, {
         method: 'POST',
-        body: JSON.stringify({ decision, note }),
+        body: JSON.stringify(payload),
       });
       closeModal();
       toast(data.message || 'Keputusan berhasil disimpan.');
@@ -1106,6 +1359,7 @@
   function unitStatusClass(status) {
     const st = normalizeUnitStatus(status);
     if (st === 'Tersedia') return 'is-avail';
+    if (st === 'Belum Dibuka') return 'is-hold';
     if (st === 'Menunggu Approval') return 'is-book';
     return 'is-sold';
   }
@@ -1173,11 +1427,13 @@
     if (!board) return;
 
     let avail = 0;
+    let hold = 0;
     let book = 0;
     let sold = 0;
     allUnits.forEach((u) => {
       const cls = unitStatusClass(u.status);
       if (cls === 'is-avail') avail++;
+      else if (cls === 'is-hold') hold++;
       else if (cls === 'is-book') book++;
       else sold++;
     });
@@ -1187,6 +1443,7 @@
       if (el) el.textContent = String(val);
     };
     setTxt('cnt-avail', avail);
+    setTxt('cnt-hold', hold);
     setTxt('cnt-book', book);
     setTxt('cnt-sold', sold);
     setTxt('cnt-total', allUnits.length);
@@ -1390,7 +1647,9 @@
   function openUnitDetail(id) {
     const u = state.units.find((x) => Number(x.id) === Number(id));
     if (!u) return;
-    const isAvail = String(u.status || '').toLowerCase() === 'tersedia';
+    const normStat = normalizeUnitStatus(u.status);
+    const isAvail = normStat === 'Tersedia' && Number(u.is_open ?? 1) === 1;
+    const isHold = normStat === 'Belum Dibuka' || Number(u.is_open ?? 1) === 0;
 
     let foot = '';
     if (cfg.user.isAdmin) {
@@ -1403,8 +1662,25 @@
         <button type="button" class="btn btn--primary" onclick="BCR.openNewSubmission(${u.id})">Ajukan Unit Ini</button>`;
     }
 
+    const holdNotice = isHold
+      ? `<div class="alert warning" style="margin-top:10px;padding:10px 12px;font-size:12.5px">Unit ini <strong>belum dibuka (Tidak Tersedia)</strong> dan belum dapat diajukan.</div>`
+      : '';
+
     const pendingRow = u.pending_submission_id
       ? `<div class="bcr-info-item" style="grid-column:1 / -1"><span>Pengajuan Aktif</span><b>${esc(u.pending_submission_code || '-')} (${esc(u.pending_stage_label ? 'Menunggu Approval ' + u.pending_stage_label : 'Menunggu Approval')})</b></div>`
+      : '';
+
+    const priceEntries = u.prices && typeof u.prices === 'object' ? Object.entries(u.prices).filter(([, v]) => Number(v) > 0) : [];
+    const pricelistHtml = priceEntries.length > 0
+      ? `<div style="margin-top:12px">
+          <div style="font-weight:600;font-size:12.5px;margin-bottom:6px">Daftar Harga Pricelist</div>
+          <div class="table-scroll" style="max-height:180px;overflow-y:auto">
+            <table class="table" style="font-size:12px">
+              <thead><tr><th>Skema Pembayaran</th><th style="text-align:end">Harga</th></tr></thead>
+              <tbody>${priceEntries.map(([k, v]) => `<tr><td>${esc(k)}</td><td style="text-align:end;font-weight:600">${esc(rp(v))}</td></tr>`).join('')}</tbody>
+            </table>
+          </div>
+        </div>`
       : '';
 
     openModal(
@@ -1419,7 +1695,9 @@
         <div class="bcr-info-item"><span>Harga Dasar</span><b>${esc(rp(u.base_price))}</b></div>
         ${pendingRow}
         <div class="bcr-info-item" style="grid-column:1 / -1"><span>Catatan</span><b>${esc(u.notes || '-')}</b></div>
-      </div>`,
+      </div>
+      ${holdNotice}
+      ${pricelistHtml}`,
       foot
     );
   }
@@ -1531,6 +1809,7 @@
             <label class="field-label" for="u_status">Status</label>
             <select id="u_status" name="status" class="select">
               <option value="Tersedia" ${(u?.status || 'Tersedia') === 'Tersedia' ? 'selected' : ''}>Tersedia</option>
+              <option value="Belum Dibuka" ${u?.status === 'Belum Dibuka' ? 'selected' : ''}>Belum Dibuka</option>
               <option value="Menunggu Approval" ${u?.status === 'Menunggu Approval' ? 'selected' : ''}>Menunggu Approval</option>
               <option value="Terjual" ${u?.status === 'Terjual' ? 'selected' : ''}>Terjual</option>
             </select>
@@ -1721,6 +2000,8 @@
               <option value="SM" ${u?.role === 'SM' ? 'selected' : ''}>Sales Manager (SM)</option>
               <option value="GM" ${u?.role === 'GM' ? 'selected' : ''}>General Manager (GM)</option>
               <option value="DM" ${u?.role === 'DM' ? 'selected' : ''}>Direktur Marketing (DM)</option>
+              <option value="COO" ${u?.role === 'COO' ? 'selected' : ''}>Chief Operating Officer (COO)</option>
+              <option value="Direksi" ${u?.role === 'Direksi' ? 'selected' : ''}>Direksi</option>
             </select>
           </div>
           <div class="field">
@@ -1831,21 +2112,21 @@
           : logs
               .map((l, idx) => {
                 const decKey = String(l.decision || '').toLowerCase();
-                const dec = decKey === 'submitted' ? 'Diajukan' : decKey === 'approved' ? 'Disetujui' : 'Ditolak';
-                const decCls = decKey === 'rejected' ? 'dec-rej' : decKey === 'approved' ? 'dec-ok' : 'dec-sub';
+                const dec = decKey === 'submitted' ? 'Diajukan' : decKey === 'approved' ? 'Disetujui' : decKey === 'revisi' ? 'Revisi' : 'Ditolak';
+                const decCls = decKey === 'rejected' ? 'dec-rej' : decKey === 'approved' ? 'dec-ok' : decKey === 'revisi' ? 'dec-rev' : 'dec-sub';
                 return `<tr>
                   <td style="text-align:center">${idx + 1}</td>
                   <td><b>${esc(l.stage_label)}</b></td>
                   <td>${esc(l.actor_name)}<div style="font-size:10.5px;color:#647871">${esc(l.actor_role)}</div></td>
                   <td><span class="pill ${decCls}">${esc(dec)}</span></td>
-                  <td>${esc(l.note || '-')}</td>
+                  <td style="white-space:pre-wrap">${esc(l.note || '-')}</td>
                   <td style="white-space:nowrap">${esc(fmtDate(l.decided_at))}</td>
                 </tr>`;
               })
               .join('');
 
       const stKey = String(s.status || '').toLowerCase();
-      const stLabel = stKey === 'approved' ? 'DISETUJUI FINAL' : stKey === 'rejected' ? 'DITOLAK' : `MENUNGGU APPROVAL ${String(s.stage_short || s.stage_label || '').toUpperCase()}`;
+      const stLabel = stKey === 'approved' ? 'DISETUJUI FINAL' : stKey === 'rejected' ? 'DITOLAK' : stKey === 'revisi' ? 'REVISI (DIREKSI)' : `MENUNGGU APPROVAL ${String(s.stage_short || s.stage_label || '').toUpperCase()}`;
       const stCls = stKey === 'approved' ? 'st-ok' : stKey === 'rejected' ? 'st-rej' : 'st-proc';
       const logoUrl = `${cfg.baseUrl || window.location.origin}/logo-bcr.png`;
       const printedAt = fmtDate(new Date().toISOString());
@@ -1854,17 +2135,19 @@
       logs.forEach((l) => {
         const r = String(l.actor_role || '').toUpperCase();
         if (l.decision === 'Submitted') sigMap.SALES = l.actor_name;
-        else if (r === 'ADMIN') sigMap.ADMIN = l.actor_name;
         else if (r === 'SM') sigMap.SM = l.actor_name;
         else if (r === 'GM') sigMap.GM = l.actor_name;
         else if (r === 'DM') sigMap.DM = l.actor_name;
+        else if (r === 'COO') sigMap.COO = l.actor_name;
+        else if (r === 'DIREKSI') sigMap.DIREKSI = l.actor_name;
       });
       const sigCols = [
         ['Sales', sigMap.SALES || s.sales_name || ''],
-        ['Admin', sigMap.ADMIN || ''],
         ['Sales Manager', sigMap.SM || ''],
         ['General Manager', sigMap.GM || ''],
         ['Direktur Marketing', sigMap.DM || ''],
+        ['COO', sigMap.COO || ''],
+        ['Direksi', sigMap.DIREKSI || ''],
       ]
         .map(
           ([role, name]) => `
@@ -1911,8 +2194,9 @@
           .pill { display: inline-block; padding: 2px 7px; border-radius: 5px; font-size: 10.5px; font-weight: 700; }
           .dec-ok { background: #e6f2ee; color: #113b31; }
           .dec-sub { background: #edf2f0; color: #27443c; }
+          .dec-rev { background: #fef9c3; color: #713f12; }
           .dec-rej { background: #fbecec; color: #8f2323; }
-          .sig-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin-top: 26px; padding-top: 8px; page-break-inside: avoid; }
+          .sig-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; margin-top: 26px; padding-top: 8px; page-break-inside: avoid; }
           .sig-box { text-align: center; }
           .sig-role { font-size: 10.5px; font-weight: 600; color: #4b6059; margin-bottom: 48px; }
           .sig-line { border-bottom: 1px solid #647871; margin: 0 6px 6px; }
@@ -2088,7 +2372,7 @@
     const list = getFilteredRekapRows();
     const fmtNum = (n) => Number(n || 0).toLocaleString('en-US');
     const yearLabel = state.rekapYear === 'all' ? 'Semua Tahun' : `Tahun ${state.rekapYear}`;
-    const stLabels = { all: 'Semua Status', Lunas: 'Lunas', Approved: 'Berjalan', Pending: 'Diproses', Rejected: 'Ditolak' };
+    const stLabels = { all: 'Semua Status', Lunas: 'Lunas', Approved: 'Berjalan', Pending: 'Diproses', Revisi: 'Revisi (Direksi)', Rejected: 'Ditolak' };
     const q = (document.getElementById('rekap-search')?.value || '').trim();
     const parts = [yearLabel, state.rekapMode === 'matrix' ? 'Cash In Bulanan' : 'Ringkasan', `Status: ${stLabels[state.rekapStatus] || state.rekapStatus}`];
     if (q) parts.push(`Pencarian: "${q}"`);
@@ -2467,7 +2751,7 @@
       return hay.includes(q);
     });
 
-    const pg = paginate(list, state.logPage, 15);
+    const pg = paginate(list, state.logPage, PAGE_SIZE);
     state.logPage = pg.page;
     renderPagination('log-pagination', pg, 'setLogPage');
 
@@ -2518,11 +2802,16 @@
     renderSubmissions,
     openNewSubmission,
     syncUnitPrice,
+    syncDueDateHint,
+    syncRevDueDateHint,
     submitNewSubmission,
     openSubmissionDetail,
     printSubmission,
     printSubmissionsList,
+    toggleRevisiForm,
+    syncResubmitPrice,
     submitDecision,
+    submitResubmit,
     onUnitSearch,
     setUnitFilter,
     zoomMap,

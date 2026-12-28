@@ -3,6 +3,7 @@
 namespace App\Controllers\Api;
 
 use App\Libraries\ActivityLogger;
+use App\Libraries\PasswordVault;
 use App\Models\UserModel;
 use CodeIgniter\HTTP\ResponseInterface;
 
@@ -32,7 +33,10 @@ class ProfileApi extends BaseApiController
             return $this->jsonError('Password lama tidak sesuai.');
         }
 
-        $model->update($userId, ['password' => $newPassword]);
+        $model->update($userId, [
+            'password_hash'      => password_hash($newPassword, PASSWORD_DEFAULT),
+            'password_encrypted' => PasswordVault::encrypt($newPassword),
+        ]);
         ActivityLogger::log('PROFILE', 'Ganti Password', 'User mengubah password akun sendiri.', 'INFO');
 
         return $this->jsonOk([

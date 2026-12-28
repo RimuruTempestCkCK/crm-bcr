@@ -30,12 +30,14 @@ abstract class BaseController extends Controller
     protected function roleFolder(): string
     {
         return match (Workflow::normalizeRole((string) session()->get('user_role'))) {
-            Workflow::ROLE_ADMIN => 'admin',
-            Workflow::ROLE_SALES => 'sales',
-            Workflow::ROLE_SM    => 'sm',
-            Workflow::ROLE_GM    => 'gm',
-            Workflow::ROLE_DM    => 'dm',
-            default              => 'sales',
+            Workflow::ROLE_ADMIN   => 'admin',
+            Workflow::ROLE_SALES   => 'sales',
+            Workflow::ROLE_SM      => 'sm',
+            Workflow::ROLE_GM      => 'gm',
+            Workflow::ROLE_DM      => 'dm',
+            Workflow::ROLE_COO     => 'coo',
+            Workflow::ROLE_DIREKSI => 'direksi',
+            default                => 'sales',
         };
     }
 

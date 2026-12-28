@@ -328,6 +328,28 @@ code,
   border-left-color: #f87171;
 }
 
+.bcr-tl-item.revisi {
+  background: #fefce8;
+  border-left-color: #ca8a04;
+}
+
+:root[data-theme='dark'] .bcr-tl-item.revisi {
+  background: rgba(234, 179, 8, 0.16);
+  border-left-color: #facc15;
+}
+
+.bcr-badge-hold {
+  background: #fef9c3;
+  color: #713f12;
+  border-color: #fde047;
+}
+
+:root[data-theme='dark'] .bcr-badge-hold {
+  background: rgba(250, 204, 21, 0.18);
+  color: #fef08a;
+  border-color: rgba(250, 204, 21, 0.4);
+}
+
 :root[data-theme='dark'] .bcr-decision {
   background: rgba(45, 138, 115, 0.14);
   border-color: #2b594b;
@@ -1264,8 +1286,13 @@ body.has-drawer-open .bcr-scrim {
   background: #15803d;
 }
 
+.bcr-leg-item i.is-hold {
+  background: #facc15;
+  border: 1px solid #a16207;
+}
+
 .bcr-leg-item i.is-book {
-  background: #d97706;
+  background: #ea580c;
 }
 
 .bcr-leg-item i.is-sold {
@@ -1610,8 +1637,14 @@ body.has-drawer-open .bcr-scrim {
   background: #15803d;
 }
 
+.bcr-lot-tile.is-hold {
+  background: #facc15;
+  color: #422006;
+  border-color: rgba(161, 98, 7, 0.35);
+}
+
 .bcr-lot-tile.is-book {
-  background: #d97706;
+  background: #ea580c;
 }
 
 .bcr-lot-tile.is-sold {

@@ -35,6 +35,7 @@
           <option value="Lunas">Lunas</option>
           <option value="Approved">Berjalan</option>
           <option value="Pending">Diproses</option>
+          <option value="Revisi">Revisi (Direksi)</option>
           <option value="Rejected">Ditolak</option>
         </select>
         <select class="select" id="rekap-year-select" aria-label="Pilih tahun" onchange="BCR.loadRekap()">

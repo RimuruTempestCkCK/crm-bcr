@@ -15,7 +15,7 @@ class SchemaEnsurer
             return;
         }
 
-        $flagFile = WRITEPATH . 'cache/schema_approval_v3.flag';
+        $flagFile = WRITEPATH . 'cache/schema_approval_v7.flag';
         if (! $force && is_file($flagFile)) {
             self::$checked = true;
 
@@ -34,6 +34,7 @@ class SchemaEnsurer
             self::ensurePaymentTables($db, $forge);
             self::ensureActivityLogs($db, $forge);
             self::seedDefaults($db);
+            self::ensurePricelistAndRoles($db);
 
             $cacheDir = dirname($flagFile);
             if (! is_dir($cacheDir)) {
@@ -130,8 +131,10 @@ class SchemaEnsurer
                 },
                 'gm'                  => Workflow::ROLE_GM,
                 'dm'                  => Workflow::ROLE_DM,
+                'coo'                 => Workflow::ROLE_COO,
+                'direksi'             => Workflow::ROLE_DIREKSI,
                 'sales'               => Workflow::ROLE_SALES,
-                default               => Workflow::ROLE_SALES,
+                default               => Workflow::normalizeRole($oldRole) ?: Workflow::ROLE_SALES,
             };
             if ($row['role'] !== $newRole) {
                 $updates['role'] = $newRole;
@@ -162,6 +165,9 @@ class SchemaEnsurer
                 'land_area'     => ['type' => 'INT', 'constraint' => 10, 'unsigned' => true, 'default' => 90],
                 'building_area' => ['type' => 'INT', 'constraint' => 10, 'unsigned' => true, 'default' => 45],
                 'base_price'    => ['type' => 'BIGINT', 'unsigned' => true, 'default' => 850000000],
+                'category'      => ['type' => 'VARCHAR', 'constraint' => 20, 'null' => true, 'default' => null],
+                'prices_json'   => ['type' => 'LONGTEXT', 'null' => true, 'default' => null],
+                'is_open'       => ['type' => 'TINYINT', 'constraint' => 1, 'unsigned' => true, 'default' => 1],
                 'status'        => ['type' => 'VARCHAR', 'constraint' => 30, 'default' => 'Tersedia'],
                 'notes'         => ['type' => 'VARCHAR', 'constraint' => 255, 'null' => true],
                 'created_at'    => ['type' => 'DATETIME', 'null' => true],
@@ -186,6 +192,15 @@ class SchemaEnsurer
         }
         if (! $db->fieldExists('building_area', 'units')) {
             $add['building_area'] = ['type' => 'INT', 'constraint' => 10, 'unsigned' => true, 'default' => 45];
+        }
+        if (! $db->fieldExists('category', 'units')) {
+            $add['category'] = ['type' => 'VARCHAR', 'constraint' => 20, 'null' => true, 'default' => null];
+        }
+        if (! $db->fieldExists('prices_json', 'units')) {
+            $add['prices_json'] = ['type' => 'LONGTEXT', 'null' => true, 'default' => null];
+        }
+        if (! $db->fieldExists('is_open', 'units')) {
+            $add['is_open'] = ['type' => 'TINYINT', 'constraint' => 1, 'unsigned' => true, 'default' => 1];
         }
         if ($add !== []) {
             $forge->addColumn('units', $add);
@@ -373,11 +388,11 @@ class SchemaEnsurer
 
         $defaultUsers = [
             ['name' => 'Administrator BCR', 'username' => 'admin', 'role' => Workflow::ROLE_ADMIN, 'password' => 'admin123'],
-            ['name' => 'Sales Manager',     'username' => 'sm',    'role' => Workflow::ROLE_SM,    'password' => 'sm1234'],
-            ['name' => 'General Manager',   'username' => 'gm',    'role' => Workflow::ROLE_GM,    'password' => 'gm1234'],
-            ['name' => 'Direktur Marketing','username' => 'dm',    'role' => Workflow::ROLE_DM,    'password' => 'dm1234'],
-            ['name' => 'Nadia Putri',       'username' => 'nadia', 'role' => Workflow::ROLE_SALES, 'password' => 'sales123'],
-            ['name' => 'Arif Rahman',       'username' => 'arif',  'role' => Workflow::ROLE_SALES, 'password' => 'sales123'],
+            ['name' => 'Sales Manager',     'username' => 'sm',    'role' => Workflow::ROLE_SM,    'password' => 'admin123'],
+            ['name' => 'General Manager',   'username' => 'gm',    'role' => Workflow::ROLE_GM,    'password' => 'admin123'],
+            ['name' => 'Direktur Marketing','username' => 'dm',    'role' => Workflow::ROLE_DM,    'password' => 'admin123'],
+            ['name' => 'Nadia Putri',       'username' => 'nadia', 'role' => Workflow::ROLE_SALES, 'password' => 'admin123'],
+            ['name' => 'Arif Rahman',       'username' => 'arif',  'role' => Workflow::ROLE_SALES, 'password' => 'admin123'],
         ];
 
         // Only insert each default role/username if the table is completely empty
@@ -407,6 +422,101 @@ class SchemaEnsurer
             if ($rekapRows !== []) {
                 $db->table('sales_rekap')->insertBatch($rekapRows);
             }
+        }
+    }
+
+    /**
+     * Ensures COO (awan) & Direksi (rangga) accounts exist, and syncs Master Pricelist
+     * (OPEN/HOLD + exact scheme prices) non-destructively into the units table.
+     */
+    private static function ensurePricelistAndRoles($db): void
+    {
+        $now = date('Y-m-d H:i:s');
+
+        $requiredUsers = [
+            ['name' => 'Awan',   'username' => 'awan',   'role' => Workflow::ROLE_COO,     'password' => 'admin123'],
+            ['name' => 'Rangga', 'username' => 'rangga', 'role' => Workflow::ROLE_DIREKSI, 'password' => 'admin123'],
+        ];
+        foreach ($requiredUsers as $u) {
+            $exists = $db->table('users')->where('username', $u['username'])->get()->getRowArray();
+            if (! $exists) {
+                $db->table('users')->insert([
+                    'name'               => $u['name'],
+                    'username'           => $u['username'],
+                    'email'              => null,
+                    'role'               => $u['role'],
+                    'password_hash'      => password_hash($u['password'], PASSWORD_DEFAULT),
+                    'password_encrypted' => PasswordVault::encrypt($u['password']),
+                    'is_active'          => 1,
+                    'created_at'         => $now,
+                    'updated_at'         => $now,
+                ]);
+            } elseif ($exists['role'] !== $u['role'] && strtolower(trim((string) $exists['role'])) === 'sales') {
+                // Restore COO/Direksi role if previously downgraded by ensureUsers() before v7
+                $db->table('users')->where('id', (int) $exists['id'])->update([
+                    'role'       => $u['role'],
+                    'updated_at' => $now,
+                ]);
+            }
+        }
+
+        $jsonPath = APPPATH . 'Database/Seeds/pricelist_data.json';
+        if (! is_file($jsonPath) || ! $db->tableExists('units')) {
+            return;
+        }
+        $pricelist = json_decode((string) file_get_contents($jsonPath), true);
+        if (! is_array($pricelist)) {
+            return;
+        }
+
+        $units = $db->table('units')->get()->getResultArray();
+        foreach ($units as $unit) {
+            $code  = strtoupper(trim((string) ($unit['code'] ?? '')));
+            $entry = $pricelist[$code] ?? null;
+            if ($entry === null && str_ends_with($code, '-12A')) {
+                $altCode = substr($code, 0, -4) . '-13';
+                $entry   = $pricelist[$altCode] ?? null;
+            }
+            if ($entry === null && $code === 'D3-14A') {
+                $entry = $pricelist['D3-17'] ?? null;
+            }
+            if ($entry === null) {
+                continue;
+            }
+            $isOpen  = (int) ($entry['is_open'] ?? 0);
+            $prices  = is_array($entry['prices'] ?? null) ? $entry['prices'] : [];
+            $curStat = strtolower(trim((string) ($unit['status'] ?? '')));
+
+            $updates = [
+                'is_open'     => $isOpen,
+                'category'    => ($entry['category'] ?? '') !== '' ? (string) $entry['category'] : ($unit['category'] ?? null),
+                'prices_json' => json_encode($prices, JSON_UNESCAPED_UNICODE),
+                'updated_at'  => $now,
+            ];
+
+            if (! empty($entry['unit_type'])) {
+                $updates['unit_type'] = (string) $entry['unit_type'];
+            }
+            if ((int) ($entry['land_area'] ?? 0) > 0) {
+                $updates['land_area'] = (int) $entry['land_area'];
+            }
+            if ((int) ($entry['building_area'] ?? 0) > 0) {
+                $updates['building_area'] = (int) $entry['building_area'];
+            }
+
+            $basePrice = (int) ($prices['Cash Keras'] ?? $prices['KPR'] ?? 0);
+            if ($basePrice > 0) {
+                $updates['base_price'] = $basePrice;
+            }
+
+            // Preserve Terjual / Menunggu Approval; sync Tersedia <-> Belum Dibuka
+            if ($isOpen === 0 && $curStat === 'tersedia') {
+                $updates['status'] = 'Belum Dibuka';
+            } elseif ($isOpen === 1 && ($curStat === 'belum dibuka' || $curStat === 'tidak tersedia')) {
+                $updates['status'] = 'Tersedia';
+            }
+
+            $db->table('units')->where('id', (int) $unit['id'])->update($updates);
         }
     }
 }

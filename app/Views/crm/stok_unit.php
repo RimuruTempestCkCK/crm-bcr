@@ -15,6 +15,7 @@
     <select class="select" id="unit-status-select" aria-label="Filter status" onchange="BCR.setUnitFilter(this.value)">
       <option value="all">Semua status</option>
       <option value="Tersedia">Tersedia</option>
+      <option value="Belum Dibuka">Belum Dibuka</option>
       <option value="Menunggu Approval">Menunggu Approval</option>
       <option value="Terjual">Terjual</option>
     </select>
@@ -23,6 +24,7 @@
   <div class="bcr-mp-bar-right">
     <div class="bcr-mp-legend" id="unit-legend">
       <span class="bcr-leg-item"><i class="is-avail"></i>Tersedia <b id="cnt-avail">0</b></span>
+      <span class="bcr-leg-item"><i class="is-hold"></i>Belum Dibuka <b id="cnt-hold">0</b></span>
       <span class="bcr-leg-item"><i class="is-book"></i>Menunggu Approval <b id="cnt-book">0</b></span>
       <span class="bcr-leg-item"><i class="is-sold"></i>Terjual <b id="cnt-sold">0</b></span>
       <span class="bcr-leg-total">Total <b id="cnt-total">0</b></span>

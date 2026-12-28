@@ -29,6 +29,8 @@
           <option value="SM">Sales Manager (SM)</option>
           <option value="GM">General Manager (GM)</option>
           <option value="DM">Direktur Marketing (DM)</option>
+          <option value="COO">Chief Operating Officer (COO)</option>
+          <option value="Direksi">Direksi</option>
         </select>
         <button type="button" class="btn btn--ghost" onclick="BCR.resetUserFilter()">Reset</button>
       </div>

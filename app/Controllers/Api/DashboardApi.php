@@ -63,7 +63,7 @@ class DashboardApi extends BaseApiController
         foreach ($visibleSubs as $s) {
             $st  = (string) ($s['status'] ?? 'Pending');
             $stg = (int) ($s['current_stage'] ?? 1);
-            if ($st === 'Pending') {
+            if (in_array($st, ['Pending', 'Revisi'], true)) {
                 $pending++;
                 if ($myStage !== null && $stg === $myStage) {
                     $myQueue++;
@@ -190,7 +190,9 @@ class DashboardApi extends BaseApiController
             $r['approvals']   = $bySub[(int) $r['id']] ?? [];
             $r['stage_label'] = Workflow::stageLabel((int) $r['current_stage']);
             $r['stage_short'] = Workflow::stageShort((int) $r['current_stage']);
-            $r['can_decide']  = $myStage !== null && $r['status'] === 'Pending' && (int) $r['current_stage'] === $myStage;
+            $r['can_decide']   = $myStage !== null && in_array($r['status'], ['Pending', 'Revisi'], true) && (int) $r['current_stage'] === $myStage;
+            $r['can_revisi']   = $r['can_decide'] && $myStage === Workflow::FINAL_STAGE;
+            $r['can_resubmit'] = $this->isSales() && (int) $r['sales_user_id'] === $userId && $r['status'] === 'Revisi' && (int) $r['current_stage'] === 0;
         }
         unset($r);
 

@@ -28,20 +28,40 @@ class UnitSeeder extends Seeder
             ['D4',   'Dahlia',    '45/90',     45, 90, 700000000,  ['1', '2', '3', '4', '5', '6', '7', '8']],
         ];
 
+        $pricelistPath = __DIR__ . '/pricelist_data.json';
+        $pricelist     = is_file($pricelistPath)
+            ? (json_decode((string) file_get_contents($pricelistPath), true) ?: [])
+            : [];
+
         $rows = [];
         foreach ($defs as [$block, $cluster, $type, $lb, $lt, $price, $lots]) {
             foreach ($lots as $no) {
-                $code   = $block . '-' . $no;
+                $code  = $block . '-' . $no;
+                $entry = $pricelist[$code] ?? null;
+                if ($entry === null && str_ends_with($code, '-12A')) {
+                    $entry = $pricelist[substr($code, 0, -4) . '-13'] ?? null;
+                }
+                if ($entry === null && $code === 'D3-14A') {
+                    $entry = $pricelist['D3-17'] ?? null;
+                }
+
+                $isOpen    = $entry !== null ? (int) ($entry['is_open'] ?? 0) : 1;
+                $prices    = ($entry !== null && is_array($entry['prices'] ?? null)) ? $entry['prices'] : [];
+                $basePrice = (int) ($prices['Cash Keras'] ?? $prices['KPR'] ?? 0);
+
                 $rows[] = [
                     'code'          => $code,
                     'project_name'  => 'Bumi Citra Regency',
                     'cluster_name'  => $cluster,
                     'block'         => $block,
-                    'unit_type'     => $type,
-                    'land_area'     => $lt,
-                    'building_area' => $lb,
-                    'base_price'    => $price,
-                    'status'        => 'Tersedia',
+                    'unit_type'     => ($entry['unit_type'] ?? '') !== '' ? (string) $entry['unit_type'] : $type,
+                    'category'      => ($entry['category'] ?? '') !== '' ? (string) $entry['category'] : null,
+                    'land_area'     => (int) ($entry['land_area'] ?? 0) > 0 ? (int) $entry['land_area'] : $lt,
+                    'building_area' => (int) ($entry['building_area'] ?? 0) > 0 ? (int) $entry['building_area'] : $lb,
+                    'base_price'    => $basePrice > 0 ? $basePrice : $price,
+                    'prices_json'   => json_encode($prices, JSON_UNESCAPED_UNICODE),
+                    'is_open'       => $isOpen,
+                    'status'        => $isOpen === 1 ? 'Tersedia' : 'Belum Dibuka',
                     'notes'         => 'Blok ' . $block . ' No. ' . $no,
                     'created_at'    => $now,
                     'updated_at'    => $now,

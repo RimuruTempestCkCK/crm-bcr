@@ -22,8 +22,8 @@ $routes->group('', ['filter' => 'auth'], static function (RouteCollection $route
     $routes->addRedirect('users', 'admin/users', 302);
     $routes->addRedirect('rekap-penjualan', 'admin/rekap-penjualan', 302);
 
-    // Role-prefixed routes: /admin/*, /sales/*, /sm/*, /gm/*, /dm/*
-    foreach (['admin', 'sales', 'sm', 'gm', 'dm'] as $prefix) {
+    // Role-prefixed routes: /admin/*, /sales/*, /sm/*, /gm/*, /dm/*, /coo/*, /direksi/*
+    foreach (['admin', 'sales', 'sm', 'gm', 'dm', 'coo', 'direksi'] as $prefix) {
         $routes->group($prefix, static function (RouteCollection $routes) use ($prefix) {
             $routes->get('/', 'Dashboard::index');
             $routes->get('dashboard', 'Dashboard::index');
@@ -53,6 +53,7 @@ $routes->group('', ['filter' => 'auth'], static function (RouteCollection $route
         $routes->get('submissions/(:num)', 'Api\SubmissionApi::show/$1');
         $routes->post('submissions', 'Api\SubmissionApi::create');
         $routes->post('submissions/(:num)/decide', 'Api\SubmissionApi::decide/$1');
+        $routes->post('submissions/(:num)/resubmit', 'Api\SubmissionApi::resubmit/$1');
 
         // Master Stok Rumah (CRUD khusus Admin, read-only semua role)
         $routes->get('units', 'Api\UnitApi::index');

@@ -34,10 +34,11 @@
         </div>
         <select class="select" id="sub-status-select" aria-label="Filter status" onchange="BCR.setSubFilter(this.value)">
           <option value="all">Semua status</option>
-          <?php if (session('user_role') !== 'Sales'): ?>
+          <?php if (session('user_role') !== 'Sales' && session('user_role') !== 'Admin'): ?>
             <option value="mine">Menunggu saya</option>
           <?php endif; ?>
           <option value="Pending">Diproses</option>
+          <option value="Revisi">Revisi (Direksi)</option>
           <option value="Approved">Disetujui</option>
           <option value="Rejected">Ditolak</option>
         </select>
