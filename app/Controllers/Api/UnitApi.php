@@ -121,6 +121,18 @@ class UnitApi extends BaseApiController
             $status = (string) $unit['status'];
         }
 
+        if ($status !== (string) $unit['status']) {
+            $activeSub = (new SubmissionModel())
+                ->where('unit_id', $id)
+                ->where('status', 'Pending')
+                ->first();
+            if ($activeSub && $status !== 'Menunggu Approval') {
+                return $this->jsonError(
+                    'Status unit ' . $unit['code'] . ' tidak dapat diubah manual karena masih ada pengajuan aktif (' . $activeSub['submission_code'] . '). Proses pengajuan tersebut terlebih dahulu.'
+                );
+            }
+        }
+
         $data = [
             'code'          => $newCode,
             'project_name'  => trim((string) ($in['project_name'] ?? $unit['project_name'])) ?: 'Bumi Citra Regency',

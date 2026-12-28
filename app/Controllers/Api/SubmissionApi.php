@@ -95,21 +95,34 @@ class SubmissionApi extends BaseApiController
         }
 
         $unitModel = new UnitModel();
-        $unit      = $unitModel->find($unitId);
+        $user      = $this->currentUser();
+        $now       = date('Y-m-d H:i:s');
+        $subModel  = new SubmissionModel();
+
+        $db = Database::connect();
+        $db->transBegin();
+
+        // Lock unit row inside transaction to prevent double-booking race conditions
+        $unit = null;
+        try {
+            $unit = $db->query('SELECT * FROM `units` WHERE `id` = ? FOR UPDATE', [$unitId])->getRowArray();
+        } catch (\Throwable) {
+            $unit = $unitModel->find($unitId);
+        }
         if (! $unit) {
+            $db->transRollback();
+
             return $this->jsonError('Unit rumah tidak ditemukan.', 404);
         }
         if (strtolower(trim((string) ($unit['status'] ?? ''))) !== 'tersedia') {
+            $db->transRollback();
+
             return $this->jsonError('Unit ' . $unit['code'] . ' sedang tidak tersedia (status: ' . $unit['status'] . ').');
         }
 
         if ($price <= 0) {
             $price = (int) ($unit['base_price'] ?? 0);
         }
-
-        $user     = $this->currentUser();
-        $now      = date('Y-m-d H:i:s');
-        $subModel = new SubmissionModel();
 
         $prefix = 'PGJ-' . date('ym') . '-';
         $count  = $subModel->like('submission_code', $prefix, 'after')->countAllResults();
@@ -118,9 +131,6 @@ class SubmissionApi extends BaseApiController
             $count++;
             $code = $prefix . str_pad((string) ($count + 1), 4, '0', STR_PAD_LEFT);
         }
-
-        $db = Database::connect();
-        $db->transStart();
 
         $subId = $subModel->insert([
             'submission_code' => $code,
@@ -155,11 +165,13 @@ class SubmissionApi extends BaseApiController
 
         $unitModel->update((int) $unit['id'], ['status' => 'Menunggu Approval']);
 
-        $db->transComplete();
+        if ($db->transStatus() === false) {
+            $db->transRollback();
 
-        if (! $db->transStatus()) {
             return $this->jsonError('Gagal menyimpan pengajuan. Silakan coba lagi.', 500);
         }
+
+        $db->transCommit();
 
         $fresh                = $subModel->find($subId);
         $fresh['approvals']   = (new SubmissionApprovalModel())->where('submission_id', $subId)->orderBy('id', 'ASC')->findAll();
@@ -218,7 +230,7 @@ class SubmissionApi extends BaseApiController
         $unitModel  = new UnitModel();
 
         $db = Database::connect();
-        $db->transStart();
+        $db->transBegin();
 
         (new SubmissionApprovalModel())->insert([
             'submission_id' => $id,
@@ -254,14 +266,53 @@ class SubmissionApi extends BaseApiController
                 'decided_at'    => $now,
             ]);
             $unitModel->update((int) $sub['unit_id'], ['status' => 'Terjual']);
+
+            // Automatically create linked sale_contracts record so Admin can track installments in Rekap Penjualan
+            if ($db->tableExists('sale_contracts')) {
+                $existingContract = $db->table('sale_contracts')->where('submission_id', $id)->get()->getRowArray();
+                if (! $existingContract) {
+                    $subYm   = ! empty($sub['submitted_at']) ? substr((string) $sub['submitted_at'], 0, 7) : date('Y-m');
+                    $periode = ! empty($sub['periode_label']) ? (string) $sub['periode_label'] : self::indonesianMonthLabel($subYm);
+                    $db->table('sale_contracts')->insert([
+                        'submission_id' => $id,
+                        'unit_code'     => (string) ($sub['unit_code'] ?? ''),
+                        'buyer_name'    => (string) ($sub['buyer_name'] ?? ''),
+                        'price'         => (int) ($sub['price'] ?? 0),
+                        'sales_name'    => (string) ($sub['sales_name'] ?? ''),
+                        'payment_label' => (string) ($sub['payment_method'] ?? ''),
+                        'periode'       => $periode,
+                        'due_date_note' => (string) ($sub['due_date_note'] ?? ''),
+                        'created_at'    => $now,
+                        'updated_at'    => $now,
+                    ]);
+                    $contractId = (int) $db->insertID();
+                    $bookingFee = (int) ($sub['booking_fee'] ?? 0);
+                    if ($contractId > 0 && $bookingFee > 0 && $db->tableExists('payment_schedules')) {
+                        $db->table('payment_schedules')->insert([
+                            'contract_id' => $contractId,
+                            'period_ym'   => $subYm,
+                            'amount_due'  => $bookingFee,
+                            'amount_paid' => $bookingFee,
+                            'status'      => 'Lunas',
+                            'note'        => 'Booking Fee (' . ($sub['submission_code'] ?? '') . ')',
+                            'updated_by'  => $user['username'] ?? 'system',
+                            'created_at'  => $now,
+                            'updated_at'  => $now,
+                        ]);
+                    }
+                }
+            }
+
             $msg = 'Pengajuan ' . $sub['submission_code'] . ' disetujui penuh (Final) oleh ' . $stageLabel . '. Unit ' . $sub['unit_code'] . ' kini berstatus Terjual.';
         }
 
-        $db->transComplete();
+        if ($db->transStatus() === false) {
+            $db->transRollback();
 
-        if (! $db->transStatus()) {
             return $this->jsonError('Gagal menyimpan keputusan approval. Silakan coba lagi.', 500);
         }
+
+        $db->transCommit();
 
         $fresh                = $subModel->find($id);
         $fresh['approvals']   = (new SubmissionApprovalModel())->where('submission_id', $id)->orderBy('id', 'ASC')->findAll();
@@ -288,129 +339,20 @@ class SubmissionApi extends BaseApiController
             return $denied;
         }
 
-        $yearParam = trim((string) ($this->request->getGet('year') ?? '2026'));
-        $startYear = 2026;
-        $endYear   = 2026;
-        if (strtolower($yearParam) === 'all') {
-            $startYear = 2026;
-            $endYear   = 2031;
-        } elseif (is_numeric($yearParam)) {
-            $y = (int) $yearParam;
-            if ($y >= 2020 && $y <= 2100) {
-                $startYear = $y;
-                $endYear   = $y;
-            }
-        }
+        $yearParam   = trim((string) ($this->request->getGet('year') ?? '2026'));
+        $statusParam = trim((string) ($this->request->getGet('status') ?? 'all'));
+        $searchParam = trim((string) ($this->request->getGet('q') ?? ''));
 
-        $monthsId = [
-            1 => 'Januari', 2 => 'Februari', 3 => 'Maret', 4 => 'April',
-            5 => 'Mei', 6 => 'Juni', 7 => 'Juli', 8 => 'Agustus',
-            9 => 'September', 10 => 'Oktober', 11 => 'November', 12 => 'Desember',
-        ];
-        $months = [];
-        for ($yr = $startYear; $yr <= $endYear; $yr++) {
-            $yy = substr((string) $yr, -2);
-            for ($m = 1; $m <= 12; $m++) {
-                $months[] = [
-                    'ym'    => sprintf('%04d-%02d', $yr, $m),
-                    'label' => "Cash In {$monthsId[$m]}'{$yy}",
-                ];
-            }
-        }
-
-        $rows = [];
-        $db   = Database::connect();
-
-        // 1. Normalized sale_contracts + payment_schedules (primary source)
-        if ($db->tableExists('sale_contracts') && $db->tableExists('payment_schedules')) {
-            $contracts = $db->table('sale_contracts')->orderBy('id', 'ASC')->get()->getResultArray();
-            $schedAll  = $db->table('payment_schedules')->orderBy('period_ym', 'ASC')->get()->getResultArray();
-            $byContract = [];
-            foreach ($schedAll as $sc) {
-                $byContract[(int) $sc['contract_id']][] = $sc;
-            }
-
-            foreach ($contracts as $c) {
-                $cid       = (int) $c['id'];
-                $price     = (int) ($c['price'] ?? 0);
-                $cashMap   = [];
-                $totalPaid = 0;
-                $paidCount = 0;
-
-                foreach ($byContract[$cid] ?? [] as $sc) {
-                    $ym   = (string) $sc['period_ym'];
-                    $paid = (int) ($sc['amount_paid'] ?? 0);
-                    $cashMap[$ym] = $paid;
-                    $totalPaid += $paid;
-                    if ($paid > 0) {
-                        $paidCount++;
-                    }
-                }
-
-                $remaining = max(0, $price - $totalPaid);
-                $pct       = $price > 0 ? min(100, (int) round(($totalPaid / $price) * 100)) : 0;
-
-                $rows[] = [
-                    'id'             => $cid,
-                    'source'         => 'contract',
-                    'unit_code'      => (string) ($c['unit_code'] ?? ''),
-                    'buyer_name'     => (string) ($c['buyer_name'] ?? ''),
-                    'price'          => $price,
-                    'sales_name'     => (string) ($c['sales_name'] ?? ''),
-                    'payment_method' => (string) ($c['payment_label'] ?? ''),
-                    'periode'        => (string) ($c['periode'] ?? ''),
-                    'due_date_note'  => (string) ($c['due_date_note'] ?? ''),
-                    'total_paid'     => $totalPaid,
-                    'remaining'      => $remaining,
-                    'progress_pct'   => $pct,
-                    'paid_months'    => $paidCount,
-                    'status'         => $remaining === 0 && $price > 0 ? 'Lunas' : 'Approved',
-                    'cash_in'        => $cashMap,
-                ];
-            }
-        }
-
-        // 2. Live submissions not yet converted into sale_contracts
-        $liveRaw = (new SubmissionModel())->orderBy('id', 'ASC')->findAll();
-        foreach ($liveRaw as $s) {
-            $subYm   = ! empty($s['submitted_at']) ? substr((string) $s['submitted_at'], 0, 7) : date('Y-m');
-            $periode = ! empty($s['periode_label']) ? (string) $s['periode_label'] : self::indonesianMonthLabel($subYm);
-            $fee     = (int) ($s['booking_fee'] ?? 0);
-            $price   = (int) ($s['price'] ?? 0);
-            $status  = (string) ($s['status'] ?? 'Pending');
-
-            $cashIn = [];
-            $paid   = ($fee > 0 && $status !== 'Rejected') ? $fee : 0;
-            if ($paid > 0) {
-                $cashIn[$subYm] = $paid;
-            }
-            $remaining = max(0, $price - $paid);
-            $pct       = $price > 0 ? min(100, (int) round(($paid / $price) * 100)) : 0;
-
-            $rows[] = [
-                'id'             => 0,
-                'source'         => 'submission',
-                'unit_code'      => (string) ($s['unit_code'] ?? ''),
-                'buyer_name'     => (string) ($s['buyer_name'] ?? ''),
-                'price'          => $price,
-                'sales_name'     => (string) ($s['sales_name'] ?? ''),
-                'payment_method' => (string) ($s['payment_method'] ?? ''),
-                'periode'        => $periode,
-                'due_date_note'  => (string) ($s['due_date_note'] ?? ''),
-                'total_paid'     => $paid,
-                'remaining'      => $remaining,
-                'progress_pct'   => $pct,
-                'paid_months'    => $paid > 0 ? 1 : 0,
-                'status'         => $status,
-                'cash_in'        => $cashIn,
-            ];
-        }
-
-        // Available years for dropdown
-        $years = range(2026, 2036);
+        [$startYear, $endYear] = self::resolveYearRange($yearParam, 2026, 2026);
+        $months                = self::buildMonthColumns($startYear, $endYear);
+        $allRows               = $this->buildRekapRows();
+        $rows                  = self::filterRekapRows($allRows, $yearParam, $statusParam, $searchParam);
+        $years                 = range(2026, 2036);
 
         return $this->jsonOk([
             'year'   => $yearParam,
+            'status' => $statusParam,
+            'q'      => $searchParam,
             'years'  => $years,
             'months' => $months,
             'rows'   => $rows,
@@ -540,107 +482,57 @@ class SubmissionApi extends BaseApiController
     }
 
     /**
-     * Generates a clean, formatted Excel-compatible (.xls) report reading from
-     * normalized sale_contracts + payment_schedules + live submissions.
+     * Generates a clean, formatted Excel-compatible (.xls) report respecting active filters.
+     * Supports two scopes:
+     *  - scope=submissions : exports filtered rows from /pengajuan (all roles, Sales sees own)
+     *  - scope=rekap       : exports filtered rows from /admin/rekap-penjualan (Admin only)
      */
     public function exportExcel(): ResponseInterface
     {
+        $scope       = strtolower(trim((string) ($this->request->getGet('scope') ?? '')));
+        $statusParam = trim((string) ($this->request->getGet('status') ?? 'all'));
+        $searchParam = trim((string) ($this->request->getGet('q') ?? ''));
+
+        if ($scope === '' && ! $this->isAdmin()) {
+            $scope = 'submissions';
+        }
+        if ($scope === 'submissions') {
+            return $this->exportSubmissionsExcel($statusParam, $searchParam);
+        }
+
+        // Default / explicit rekap scope: strictly Admin only
+        if ($denied = $this->requireRoles([Workflow::ROLE_ADMIN], 'Hanya Admin yang dapat mengekspor Rekap Data Penjualan.')) {
+            return $denied;
+        }
+
         $yearParam = trim((string) ($this->request->getGet('year') ?? 'all'));
-        $startYear = 2026;
-        $endYear   = 2031;
-        if ($yearParam !== '' && strtolower($yearParam) !== 'all' && is_numeric($yearParam)) {
-            $y = (int) $yearParam;
-            if ($y >= 2020 && $y <= 2100) {
-                $startYear = $y;
-                $endYear   = $y;
-            }
+        $modeParam = strtolower(trim((string) ($this->request->getGet('mode') ?? 'matrix')));
+        if (! in_array($modeParam, ['summary', 'matrix'], true)) {
+            $modeParam = 'matrix';
         }
 
-        $monthsId = [
-            1 => 'Januari', 2 => 'Februari', 3 => 'Maret', 4 => 'April',
-            5 => 'Mei', 6 => 'Juni', 7 => 'Juli', 8 => 'Agustus',
-            9 => 'September', 10 => 'Oktober', 11 => 'November', 12 => 'Desember',
-        ];
-        $cashCols = [];
-        for ($yr = $startYear; $yr <= $endYear; $yr++) {
-            $yy = substr((string) $yr, -2);
-            for ($m = 1; $m <= 12; $m++) {
-                $cashCols[] = [
-                    'ym'    => sprintf('%04d-%02d', $yr, $m),
-                    'label' => "Cash In {$monthsId[$m]}'{$yy}",
-                ];
-            }
-        }
-
-        $combined = [];
-        $db       = Database::connect();
-
-        if (! $this->isSales() && $db->tableExists('sale_contracts') && $db->tableExists('payment_schedules')) {
-            $contracts  = $db->table('sale_contracts')->orderBy('id', 'ASC')->get()->getResultArray();
-            $schedAll   = $db->table('payment_schedules')->orderBy('period_ym', 'ASC')->get()->getResultArray();
-            $byContract = [];
-            foreach ($schedAll as $sc) {
-                $byContract[(int) $sc['contract_id']][] = $sc;
-            }
-
-            foreach ($contracts as $c) {
-                $cid       = (int) $c['id'];
-                $price     = (int) ($c['price'] ?? 0);
-                $cashMap   = [];
-                $totalPaid = 0;
-                foreach ($byContract[$cid] ?? [] as $sc) {
-                    $paid = (int) ($sc['amount_paid'] ?? 0);
-                    $cashMap[(string) $sc['period_ym']] = $paid;
-                    $totalPaid += $paid;
-                }
-                $combined[] = [
-                    'unit_code'      => (string) ($c['unit_code'] ?? ''),
-                    'buyer_name'     => (string) ($c['buyer_name'] ?? ''),
-                    'price'          => $price,
-                    'total_paid'     => $totalPaid,
-                    'remaining'      => max(0, $price - $totalPaid),
-                    'sales_name'     => (string) ($c['sales_name'] ?? ''),
-                    'payment_method' => (string) ($c['payment_label'] ?? ''),
-                    'periode'        => (string) ($c['periode'] ?? ''),
-                    'due_date_note'  => (string) ($c['due_date_note'] ?? ''),
-                    'cash_in'        => $cashMap,
-                ];
-            }
-        }
-
-        $rows = (new SubmissionModel())->orderBy('id', 'ASC')->findAll();
-        if ($this->isSales()) {
-            $uid  = $this->currentUser()['id'];
-            $rows = array_values(array_filter(
-                $rows,
-                static fn (array $s): bool => (int) $s['sales_user_id'] === $uid
-            ));
-        }
-
-        foreach ($rows as $s) {
-            $subYm   = ! empty($s['submitted_at']) ? substr((string) $s['submitted_at'], 0, 7) : date('Y-m');
-            $periode = ! empty($s['periode_label']) ? (string) $s['periode_label'] : self::indonesianMonthLabel($subYm);
-            $fee     = (int) ($s['booking_fee'] ?? 0);
-            $price   = (int) ($s['price'] ?? 0);
-            $paid    = ($fee > 0 && ($s['status'] ?? '') !== 'Rejected') ? $fee : 0;
-            $cashMap = $paid > 0 ? [$subYm => $paid] : [];
-            $combined[] = [
-                'unit_code'      => (string) ($s['unit_code'] ?? ''),
-                'buyer_name'     => (string) ($s['buyer_name'] ?? ''),
-                'price'          => $price,
-                'total_paid'     => $paid,
-                'remaining'      => max(0, $price - $paid),
-                'sales_name'     => (string) ($s['sales_name'] ?? ''),
-                'payment_method' => (string) ($s['payment_method'] ?? ''),
-                'periode'        => $periode,
-                'due_date_note'  => (string) ($s['due_date_note'] ?? ''),
-                'cash_in'        => $cashMap,
-            ];
-        }
+        [$startYear, $endYear] = self::resolveYearRange($yearParam, 2026, 2031);
+        $cashCols              = $modeParam === 'summary' ? [] : self::buildMonthColumns($startYear, $endYear);
+        $combined              = self::filterRekapRows($this->buildRekapRows(), $yearParam, $statusParam, $searchParam);
 
         $esc        = static fn ($v): string => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8');
-        $rangeLabel = $startYear === $endYear ? "Tahun {$startYear}" : "Periode {$startYear}–{$endYear}";
-        $colspan    = 10 + count($cashCols);
+        $rangeLabel = strtolower($yearParam) === 'all' || $yearParam === ''
+            ? 'Semua Tahun'
+            : ($startYear === $endYear ? "Tahun {$startYear}" : "Periode {$startYear}–{$endYear}");
+
+        $filterParts = [$rangeLabel, $modeParam === 'summary' ? 'Ringkasan' : 'Cash In Bulanan'];
+        if ($statusParam !== '' && strtolower($statusParam) !== 'all') {
+            $filterParts[] = 'Status: ' . self::statusDisplayLabel($statusParam);
+        }
+        if ($searchParam !== '') {
+            $filterParts[] = 'Pencarian: "' . $searchParam . '"';
+        }
+        $filterDesc = implode(' · ', $filterParts);
+
+        $baseHeaders = $modeParam === 'summary'
+            ? ['No.', 'Blok / Unit', 'Nama Pembeli', 'Nilai Jual', 'Total Terbayar', 'Sisa Piutang', 'Progress (%)', 'Sales', 'Cara Bayar', 'Periode', 'Jatuh Tempo', 'Status']
+            : ['No.', 'Blok / Unit', 'Nama Pembeli', 'Nilai Jual', 'Total Terbayar', 'Sisa Piutang', 'Sales', 'Cara Bayar', 'Periode', 'Jatuh Tempo', 'Status'];
+        $colspan = count($baseHeaders) + count($cashCols);
 
         $html  = '<!doctype html><html><head><meta charset="utf-8"><style>';
         $html .= 'body{font-family:Inter,Calibri,Arial,sans-serif;font-size:10pt;color:#11241f}';
@@ -656,9 +548,9 @@ class SubmissionApi extends BaseApiController
         $html .= '</style></head><body><table>';
 
         $html .= '<tr><td colspan="' . $colspan . '" class="title">Rekap Jadwal Pembayaran — Bumi Citra Regency</td></tr>';
-        $html .= '<tr><td colspan="' . $colspan . '" class="subtitle">' . $esc($rangeLabel) . ' &middot; Diekspor ' . date('d/m/Y H:i') . '</td></tr>';
+        $html .= '<tr><td colspan="' . $colspan . '" class="subtitle">' . $esc($filterDesc) . ' &middot; Diekspor ' . date('d/m/Y H:i') . '</td></tr>';
         $html .= '<tr>';
-        foreach (['No.', 'Blok / Unit', 'Nama Pembeli', 'Nilai Jual', 'Total Terbayar', 'Sisa Piutang', 'Sales', 'Cara Bayar', 'Periode', 'Jatuh Tempo'] as $h) {
+        foreach ($baseHeaders as $h) {
             $html .= '<th>' . $esc($h) . '</th>';
         }
         foreach ($cashCols as $cc) {
@@ -666,11 +558,11 @@ class SubmissionApi extends BaseApiController
         }
         $html .= '</tr>';
 
-        $no         = 1;
-        $sumPrice   = 0;
-        $sumPaid    = 0;
-        $sumRem     = 0;
-        $monthSums  = array_fill_keys(array_column($cashCols, 'ym'), 0);
+        $no        = 1;
+        $sumPrice  = 0;
+        $sumPaid   = 0;
+        $sumRem    = 0;
+        $monthSums = array_fill_keys(array_column($cashCols, 'ym'), 0);
 
         foreach ($combined as $idx => $row) {
             $sumPrice += (int) $row['price'];
@@ -685,10 +577,14 @@ class SubmissionApi extends BaseApiController
             $html .= '<td class="num">' . (int) $row['price'] . '</td>';
             $html .= '<td class="num">' . (int) $row['total_paid'] . '</td>';
             $html .= '<td class="num">' . (int) $row['remaining'] . '</td>';
+            if ($modeParam === 'summary') {
+                $html .= '<td class="center">' . (int) $row['progress_pct'] . '%</td>';
+            }
             $html .= '<td>' . $esc($row['sales_name']) . '</td>';
             $html .= '<td>' . $esc($row['payment_method']) . '</td>';
             $html .= '<td class="center">' . $esc($row['periode']) . '</td>';
             $html .= '<td>' . $esc($row['due_date_note']) . '</td>';
+            $html .= '<td class="center">' . $esc(self::statusDisplayLabel((string) $row['status'])) . '</td>';
             foreach ($cashCols as $cc) {
                 $ym  = $cc['ym'];
                 $has = array_key_exists($ym, $row['cash_in']);
@@ -701,13 +597,17 @@ class SubmissionApi extends BaseApiController
             $html .= '</tr>';
         }
 
-        // Bold summary footer row
-        $html .= '<tr class="total">';
-        $html .= '<td colspan="3">TOTAL (' . count($combined) . ' data)</td>';
-        $html .= '<td class="num">' . $sumPrice . '</td>';
-        $html .= '<td class="num">' . $sumPaid . '</td>';
-        $html .= '<td class="num">' . $sumRem . '</td>';
-        $html .= '<td colspan="4"></td>';
+        if ($combined === []) {
+            $html .= '<tr><td colspan="' . $colspan . '" class="center">Tidak ada data yang sesuai dengan filter.</td></tr>';
+        }
+
+        $tailSpan = $modeParam === 'summary' ? 6 : 5;
+        $html    .= '<tr class="total">';
+        $html    .= '<td colspan="3">TOTAL (' . count($combined) . ' data)</td>';
+        $html    .= '<td class="num">' . $sumPrice . '</td>';
+        $html    .= '<td class="num">' . $sumPaid . '</td>';
+        $html    .= '<td class="num">' . $sumRem . '</td>';
+        $html    .= '<td colspan="' . $tailSpan . '"></td>';
         foreach ($cashCols as $cc) {
             $mSum  = $monthSums[$cc['ym']];
             $html .= '<td class="num">' . ($mSum > 0 ? $mSum : '') . '</td>';
@@ -716,7 +616,7 @@ class SubmissionApi extends BaseApiController
 
         $html .= '</table></body></html>';
 
-        ActivityLogger::log('SUBMISSION', 'Export Excel', 'Mengunduh laporan Rekap Data Penjualan (.xls, ' . $rangeLabel . ').', 'INFO');
+        ActivityLogger::log('SUBMISSION', 'Export Excel', 'Mengunduh laporan Rekap Data Penjualan (.xls, ' . $filterDesc . ', ' . count($combined) . ' baris).', 'INFO');
 
         $filename = 'Rekap_Data_Penjualan_' . date('Ymd_His') . '.xls';
 
@@ -725,6 +625,345 @@ class SubmissionApi extends BaseApiController
             ->setHeader('Content-Disposition', 'attachment; filename="' . $filename . '"')
             ->setHeader('Cache-Control', 'max-age=0')
             ->setBody("\xEF\xBB\xBF" . $html);
+    }
+
+    private function exportSubmissionsExcel(string $statusParam, string $searchParam): ResponseInterface
+    {
+        $role    = $this->currentRole();
+        $userId  = $this->currentUser()['id'];
+        $myStage = Workflow::stageForRole($role);
+
+        $rows = (new SubmissionModel())->orderBy('id', 'DESC')->findAll();
+        if ($this->isSales()) {
+            $rows = array_values(array_filter(
+                $rows,
+                static fn (array $s): bool => (int) $s['sales_user_id'] === $userId
+            ));
+        }
+
+        $qLower = strtolower(trim($searchParam));
+        $filtered = array_values(array_filter($rows, static function (array $s) use ($statusParam, $qLower, $myStage): bool {
+            $status = (string) ($s['status'] ?? 'Pending');
+            $stage  = (int) ($s['current_stage'] ?? 1);
+            $canDec = $myStage !== null && $status === 'Pending' && $stage === $myStage;
+
+            if ($statusParam === 'mine') {
+                if (! $canDec) {
+                    return false;
+                }
+            } elseif (in_array($statusParam, ['Pending', 'Approved', 'Rejected'], true)) {
+                if ($status !== $statusParam) {
+                    return false;
+                }
+            }
+
+            if ($qLower !== '') {
+                $hay = strtolower(implode(' ', [
+                    (string) ($s['submission_code'] ?? ''),
+                    (string) ($s['unit_code'] ?? ''),
+                    (string) ($s['buyer_name'] ?? ''),
+                    (string) ($s['buyer_phone'] ?? ''),
+                    (string) ($s['sales_name'] ?? ''),
+                    (string) ($s['payment_method'] ?? ''),
+                    (string) ($s['periode_label'] ?? ''),
+                    (string) ($s['due_date_note'] ?? ''),
+                ]));
+                if (! str_contains($hay, $qLower)) {
+                    return false;
+                }
+            }
+
+            return true;
+        }));
+
+        $esc         = static fn ($v): string => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8');
+        $filterParts = ['Daftar Pengajuan'];
+        if ($statusParam !== '' && strtolower($statusParam) !== 'all') {
+            $filterParts[] = 'Status: ' . self::statusDisplayLabel($statusParam);
+        }
+        if ($searchParam !== '') {
+            $filterParts[] = 'Pencarian: "' . $searchParam . '"';
+        }
+        $filterDesc = implode(' · ', $filterParts);
+
+        $headers = ['No.', 'Kode Pengajuan', 'Tanggal', 'Blok / Unit', 'Nama Pembeli', 'No. HP', 'Sales', 'Cara Bayar', 'Periode', 'Jatuh Tempo', 'Nilai Jual', 'Booking Fee', 'Tahap', 'Status'];
+        $colspan = count($headers);
+
+        $html  = '<!doctype html><html><head><meta charset="utf-8"><style>';
+        $html .= 'body{font-family:Inter,Calibri,Arial,sans-serif;font-size:10pt;color:#11241f}';
+        $html .= 'table{border-collapse:collapse}';
+        $html .= 'th,td{border:1px solid #cbd5e1;padding:6px 10px;white-space:nowrap;vertical-align:middle}';
+        $html .= 'th{background:#113B31;color:#ffffff;font-weight:bold;text-align:center}';
+        $html .= '.title{font-size:15pt;font-weight:bold;color:#113B31;border:none;text-align:left;padding:6px 0 2px}';
+        $html .= '.subtitle{font-size:10pt;color:#4b6059;border:none;text-align:left;padding:0 0 12px}';
+        $html .= '.zebra td{background:#f7faf8}';
+        $html .= '.total td{background:#e6f2ee;color:#113B31;font-weight:bold;border-top:2px solid #113B31}';
+        $html .= '.num{mso-number-format:"#,##0";text-align:right}';
+        $html .= '.center{text-align:center}';
+        $html .= '</style></head><body><table>';
+
+        $html .= '<tr><td colspan="' . $colspan . '" class="title">Data Pengajuan &amp; Approval — Bumi Citra Regency</td></tr>';
+        $html .= '<tr><td colspan="' . $colspan . '" class="subtitle">' . $esc($filterDesc) . ' &middot; Diekspor ' . date('d/m/Y H:i') . '</td></tr>';
+        $html .= '<tr>';
+        foreach ($headers as $h) {
+            $html .= '<th>' . $esc($h) . '</th>';
+        }
+        $html .= '</tr>';
+
+        $no       = 1;
+        $sumPrice = 0;
+        $sumFee   = 0;
+
+        foreach ($filtered as $idx => $s) {
+            $price     = (int) ($s['price'] ?? 0);
+            $fee       = (int) ($s['booking_fee'] ?? 0);
+            $sumPrice += $price;
+            $sumFee   += $fee;
+            $cls       = ($idx % 2 === 1) ? ' class="zebra"' : '';
+            $subDate   = ! empty($s['submitted_at']) ? date('d/m/Y H:i', strtotime((string) $s['submitted_at'])) : '-';
+            $stageTxt  = Workflow::stageShort((int) ($s['current_stage'] ?? 1));
+            $statusTxt = self::statusDisplayLabel((string) ($s['status'] ?? 'Pending'));
+
+            $html .= '<tr' . $cls . '>';
+            $html .= '<td class="center">' . $no++ . '</td>';
+            $html .= '<td class="center"><b>' . $esc($s['submission_code'] ?? '') . '</b></td>';
+            $html .= '<td class="center">' . $esc($subDate) . '</td>';
+            $html .= '<td class="center">' . $esc($s['unit_code'] ?? '') . '</td>';
+            $html .= '<td>' . $esc($s['buyer_name'] ?? '') . '</td>';
+            $html .= '<td>' . $esc($s['buyer_phone'] ?? '') . '</td>';
+            $html .= '<td>' . $esc($s['sales_name'] ?? '') . '</td>';
+            $html .= '<td>' . $esc($s['payment_method'] ?? '') . '</td>';
+            $html .= '<td class="center">' . $esc($s['periode_label'] ?? '-') . '</td>';
+            $html .= '<td>' . $esc($s['due_date_note'] ?? '-') . '</td>';
+            $html .= '<td class="num">' . $price . '</td>';
+            $html .= '<td class="num">' . $fee . '</td>';
+            $html .= '<td class="center">' . $esc($stageTxt) . '</td>';
+            $html .= '<td class="center">' . $esc($statusTxt) . '</td>';
+            $html .= '</tr>';
+        }
+
+        if ($filtered === []) {
+            $html .= '<tr><td colspan="' . $colspan . '" class="center">Tidak ada data pengajuan yang sesuai dengan filter.</td></tr>';
+        }
+
+        $html .= '<tr class="total">';
+        $html .= '<td colspan="10">TOTAL (' . count($filtered) . ' pengajuan)</td>';
+        $html .= '<td class="num">' . $sumPrice . '</td>';
+        $html .= '<td class="num">' . $sumFee . '</td>';
+        $html .= '<td colspan="2"></td>';
+        $html .= '</tr>';
+
+        $html .= '</table></body></html>';
+
+        ActivityLogger::log('SUBMISSION', 'Export Excel', 'Mengunduh data Pengajuan (.xls, ' . $filterDesc . ', ' . count($filtered) . ' baris).', 'INFO');
+
+        $filename = 'Data_Pengajuan_' . date('Ymd_His') . '.xls';
+
+        return $this->response
+            ->setHeader('Content-Type', 'application/vnd.ms-excel; charset=utf-8')
+            ->setHeader('Content-Disposition', 'attachment; filename="' . $filename . '"')
+            ->setHeader('Cache-Control', 'max-age=0')
+            ->setBody("\xEF\xBB\xBF" . $html);
+    }
+
+    private function buildRekapRows(): array
+    {
+        $rows         = [];
+        $linkedSubIds = [];
+        $db           = Database::connect();
+
+        // 1. Normalized sale_contracts + payment_schedules (primary source)
+        if ($db->tableExists('sale_contracts') && $db->tableExists('payment_schedules')) {
+            $contracts  = $db->table('sale_contracts')->orderBy('id', 'ASC')->get()->getResultArray();
+            $schedAll   = $db->table('payment_schedules')->orderBy('period_ym', 'ASC')->get()->getResultArray();
+            $byContract = [];
+            foreach ($schedAll as $sc) {
+                $byContract[(int) $sc['contract_id']][] = $sc;
+            }
+
+            foreach ($contracts as $c) {
+                if (! empty($c['submission_id'])) {
+                    $linkedSubIds[(int) $c['submission_id']] = true;
+                }
+                $cid       = (int) $c['id'];
+                $price     = (int) ($c['price'] ?? 0);
+                $cashMap   = [];
+                $totalPaid = 0;
+                $paidCount = 0;
+
+                foreach ($byContract[$cid] ?? [] as $sc) {
+                    $ym           = (string) $sc['period_ym'];
+                    $paid         = (int) ($sc['amount_paid'] ?? 0);
+                    $cashMap[$ym] = $paid;
+                    $totalPaid   += $paid;
+                    if ($paid > 0) {
+                        $paidCount++;
+                    }
+                }
+
+                $remaining = max(0, $price - $totalPaid);
+                $pct       = $price > 0 ? min(100, (int) round(($totalPaid / $price) * 100)) : 0;
+
+                $rows[] = [
+                    'id'              => $cid,
+                    'source'          => 'contract',
+                    'submission_code' => '',
+                    'unit_code'       => (string) ($c['unit_code'] ?? ''),
+                    'buyer_name'      => (string) ($c['buyer_name'] ?? ''),
+                    'price'           => $price,
+                    'sales_name'      => (string) ($c['sales_name'] ?? ''),
+                    'payment_method'  => (string) ($c['payment_label'] ?? ''),
+                    'periode'         => (string) ($c['periode'] ?? ''),
+                    'due_date_note'   => (string) ($c['due_date_note'] ?? ''),
+                    'total_paid'      => $totalPaid,
+                    'remaining'       => $remaining,
+                    'progress_pct'    => $pct,
+                    'paid_months'     => $paidCount,
+                    'status'          => ($remaining === 0 && $price > 0) ? 'Lunas' : 'Approved',
+                    'cash_in'         => $cashMap,
+                ];
+            }
+        }
+
+        // 2. Live submissions not yet linked to sale_contracts
+        $liveRaw = (new SubmissionModel())->orderBy('id', 'ASC')->findAll();
+        foreach ($liveRaw as $s) {
+            if (isset($linkedSubIds[(int) ($s['id'] ?? 0)])) {
+                continue;
+            }
+            $subYm   = ! empty($s['submitted_at']) ? substr((string) $s['submitted_at'], 0, 7) : date('Y-m');
+            $periode = ! empty($s['periode_label']) ? (string) $s['periode_label'] : self::indonesianMonthLabel($subYm);
+            $fee     = (int) ($s['booking_fee'] ?? 0);
+            $price   = (int) ($s['price'] ?? 0);
+            $status  = (string) ($s['status'] ?? 'Pending');
+
+            $cashIn = [];
+            $paid   = ($fee > 0 && $status !== 'Rejected') ? $fee : 0;
+            if ($paid > 0) {
+                $cashIn[$subYm] = $paid;
+            }
+            $remaining = max(0, $price - $paid);
+            $pct       = $price > 0 ? min(100, (int) round(($paid / $price) * 100)) : 0;
+            $rowStatus = ($status === 'Approved' && $remaining === 0 && $price > 0) ? 'Lunas' : $status;
+
+            $rows[] = [
+                'id'              => 0,
+                'source'          => 'submission',
+                'submission_code' => (string) ($s['submission_code'] ?? ''),
+                'unit_code'       => (string) ($s['unit_code'] ?? ''),
+                'buyer_name'      => (string) ($s['buyer_name'] ?? ''),
+                'price'           => $price,
+                'sales_name'      => (string) ($s['sales_name'] ?? ''),
+                'payment_method'  => (string) ($s['payment_method'] ?? ''),
+                'periode'         => $periode,
+                'due_date_note'   => (string) ($s['due_date_note'] ?? ''),
+                'total_paid'      => $paid,
+                'remaining'       => $remaining,
+                'progress_pct'    => $pct,
+                'paid_months'     => $paid > 0 ? 1 : 0,
+                'status'          => $rowStatus,
+                'cash_in'         => $cashIn,
+            ];
+        }
+
+        return $rows;
+    }
+
+    private static function filterRekapRows(array $rows, string $yearParam, string $statusParam, string $searchParam): array
+    {
+        $yearStr = trim($yearParam);
+        $filterByYear = $yearStr !== '' && strtolower($yearStr) !== 'all' && ctype_digit($yearStr);
+        $qLower  = strtolower(trim($searchParam));
+        $stNorm  = trim($statusParam);
+
+        return array_values(array_filter($rows, static function (array $r) use ($filterByYear, $yearStr, $stNorm, $qLower): bool {
+            if ($stNorm !== '' && strtolower($stNorm) !== 'all' && ($r['status'] ?? '') !== $stNorm) {
+                return false;
+            }
+
+            if ($filterByYear) {
+                $matchYear = false;
+                $prefix    = $yearStr . '-';
+                foreach (($r['cash_in'] ?? []) as $ym => $amt) {
+                    if (str_starts_with((string) $ym, $prefix)) {
+                        $matchYear = true;
+                        break;
+                    }
+                }
+                if (! $matchYear && preg_match('/\b(20\d{2})\b/', (string) ($r['periode'] ?? ''), $m)) {
+                    $matchYear = $m[1] === $yearStr;
+                }
+                if (! $matchYear) {
+                    return false;
+                }
+            }
+
+            if ($qLower !== '') {
+                $hay = strtolower(implode(' ', [
+                    (string) ($r['unit_code'] ?? ''),
+                    (string) ($r['buyer_name'] ?? ''),
+                    (string) ($r['sales_name'] ?? ''),
+                    (string) ($r['payment_method'] ?? ''),
+                    (string) ($r['periode'] ?? ''),
+                    (string) ($r['due_date_note'] ?? ''),
+                    (string) ($r['submission_code'] ?? ''),
+                ]));
+                if (! str_contains($hay, $qLower)) {
+                    return false;
+                }
+            }
+
+            return true;
+        }));
+    }
+
+    private static function resolveYearRange(string $yearParam, int $defaultStart, int $defaultEnd): array
+    {
+        $trimmed = trim($yearParam);
+        if (strtolower($trimmed) === 'all' || $trimmed === '') {
+            return [2026, 2031];
+        }
+        if (is_numeric($trimmed)) {
+            $y = (int) $trimmed;
+            if ($y >= 2020 && $y <= 2100) {
+                return [$y, $y];
+            }
+        }
+
+        return [$defaultStart, $defaultEnd];
+    }
+
+    private static function buildMonthColumns(int $startYear, int $endYear): array
+    {
+        $monthsId = [
+            1 => 'Januari', 2 => 'Februari', 3 => 'Maret', 4 => 'April',
+            5 => 'Mei', 6 => 'Juni', 7 => 'Juli', 8 => 'Agustus',
+            9 => 'September', 10 => 'Oktober', 11 => 'November', 12 => 'Desember',
+        ];
+        $months = [];
+        for ($yr = $startYear; $yr <= $endYear; $yr++) {
+            $yy = substr((string) $yr, -2);
+            for ($m = 1; $m <= 12; $m++) {
+                $months[] = [
+                    'ym'    => sprintf('%04d-%02d', $yr, $m),
+                    'label' => "Cash In {$monthsId[$m]}'{$yy}",
+                ];
+            }
+        }
+
+        return $months;
+    }
+
+    private static function statusDisplayLabel(string $status): string
+    {
+        return match ($status) {
+            'Lunas'    => 'Lunas',
+            'Approved' => 'Disetujui / Berjalan',
+            'Pending'  => 'Diproses',
+            'Rejected' => 'Ditolak',
+            'mine'     => 'Menunggu Saya',
+            default    => $status,
+        };
     }
 
     private static function indonesianMonthLabel(string $ym): string

@@ -7,7 +7,11 @@
     <p class="bcr-page-sub">Pantau proses pengajuan unit dan riwayat persetujuan berjenjang.</p>
   </div>
   <div class="bcr-toolbar-actions">
-    <a class="btn btn--ghost" href="<?= base_url('api/submissions/export') ?>">
+    <button type="button" class="btn btn--ghost" onclick="BCR.printSubmissionsList()">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+      Cetak
+    </button>
+    <a id="sub-export-btn" class="btn btn--ghost" href="<?= base_url('api/submissions/export?scope=submissions') ?>">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5"/><path d="M12 15V3"/></svg>
       Export Excel
     </a>

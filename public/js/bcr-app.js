@@ -655,19 +655,88 @@
     renderSubmissions();
   }
 
-  function renderSubmissions() {
-    const tbody = document.getElementById('sub-tbody');
-    if (!tbody) return;
+  function getFilteredSubmissions() {
     const q = (document.getElementById('sub-search')?.value || '').trim().toLowerCase();
-    const list = state.submissions.filter((s) => {
+    return state.submissions.filter((s) => {
       if (state.subFilter === 'mine' && !s.can_decide) return false;
       if (['Pending', 'Approved', 'Rejected'].includes(state.subFilter) && s.status !== state.subFilter) return false;
       if (q) {
-        const hay = `${s.submission_code} ${s.unit_code} ${s.buyer_name} ${s.buyer_phone} ${s.sales_name}`.toLowerCase();
+        const hay = `${s.submission_code || ''} ${s.unit_code || ''} ${s.buyer_name || ''} ${s.buyer_phone || ''} ${s.sales_name || ''} ${s.payment_method || ''} ${s.periode_label || ''} ${s.due_date_note || ''}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     });
+  }
+
+  function updateSubExportLink() {
+    const expBtn = document.getElementById('sub-export-btn');
+    if (!expBtn) return;
+    const q = (document.getElementById('sub-search')?.value || '').trim();
+    const qs = new URLSearchParams({
+      scope: 'submissions',
+      status: state.subFilter || 'all',
+    });
+    if (q) qs.set('q', q);
+    expBtn.href = `${cfg.baseUrl}/api/submissions/export?${qs.toString()}`;
+  }
+
+  function printSubmissionsList() {
+    const list = getFilteredSubmissions();
+    const q = (document.getElementById('sub-search')?.value || '').trim();
+    const stLabels = { all: 'Semua Status', mine: 'Menunggu Saya', Pending: 'Diproses', Approved: 'Disetujui', Rejected: 'Ditolak' };
+    const filterInfo = [stLabels[state.subFilter] || state.subFilter];
+    if (q) filterInfo.push(`Pencarian: "${q}"`);
+
+    const rowsHtml = list.length === 0
+      ? `<tr><td colspan="9" style="text-align:center;color:#647871;padding:18px">Tidak ada data pengajuan yang sesuai dengan filter.</td></tr>`
+      : list.map((s, idx) => `<tr>
+          <td style="text-align:center">${idx + 1}</td>
+          <td style="white-space:nowrap"><b>${esc(s.submission_code)}</b><div style="font-size:10px;color:#647871">${esc(fmtDate(s.submitted_at))}</div></td>
+          <td style="text-align:center"><b>${esc(s.unit_code)}</b></td>
+          <td>${esc(s.buyer_name)}<div style="font-size:10px;color:#647871">${esc(s.buyer_phone || '')}</div></td>
+          <td>${esc(s.sales_name)}</td>
+          <td>${esc(s.payment_method || '-')}</td>
+          <td style="text-align:right;white-space:nowrap">${esc(rp(s.price))}</td>
+          <td style="text-align:center">${esc(s.stage_short || '-')}</td>
+          <td style="text-align:center">${esc(stLabels[s.status] || s.status)}</td>
+        </tr>`).join('');
+
+    const sumPrice = list.reduce((a, s) => a + Number(s.price || 0), 0);
+    const w = window.open('', '_blank', 'width=1100,height=740');
+    if (!w) {
+      toast('Popup diblokir browser. Izinkan popup untuk mencetak.', true);
+      return;
+    }
+    w.document.write(`<!doctype html><html lang="id"><head><meta charset="utf-8"><title>Daftar Pengajuan - Bumi Citra Regency</title>
+      <style>
+        @page { size: A4 landscape; margin: 12mm; }
+        * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+        body { font-family: Arial, sans-serif; color: #11241f; margin: 0; padding: 16px; font-size: 11px; }
+        h1 { margin: 0 0 4px; font-size: 16px; color: #113b31; }
+        .sub { margin: 0 0 12px; color: #4b6059; font-size: 11px; }
+        table { width: 100%; border-collapse: collapse; }
+        th, td { border: 1px solid #cbd5e1; padding: 6px 8px; vertical-align: top; }
+        th { background: #113b31; color: #fff; font-weight: 600; text-align: center; }
+        tbody tr:nth-child(even) td { background: #f7faf8; }
+        tfoot td { background: #e6f2ee; color: #113b31; font-weight: 700; border-top: 2px solid #113b31; }
+      </style></head><body>
+      <h1>Data Pengajuan &amp; Approval — Bumi Citra Regency</h1>
+      <p class="sub">${esc(filterInfo.join(' · '))} &middot; ${list.length} data &middot; Dicetak ${esc(fmtDate(new Date().toISOString()))}</p>
+      <table>
+        <thead><tr><th>No.</th><th>Kode &amp; Tanggal</th><th>Unit</th><th>Pembeli</th><th>Sales</th><th>Cara Bayar</th><th>Harga</th><th>Tahap</th><th>Status</th></tr></thead>
+        <tbody>${rowsHtml}</tbody>
+        <tfoot><tr><td colspan="6">Total (${list.length} pengajuan)</td><td style="text-align:right">${esc(rp(sumPrice))}</td><td colspan="2"></td></tr></tfoot>
+      </table>
+      <script>window.onload = function(){ setTimeout(function(){ window.print(); }, 120); };<\/script>
+      </body></html>`);
+    w.document.close();
+  }
+
+  function renderSubmissions() {
+    updateSubExportLink();
+    const tbody = document.getElementById('sub-tbody');
+    if (!tbody) return;
+    const list = getFilteredSubmissions();
 
     const pg = paginate(list, state.subPage, PAGE_SIZE);
     state.subPage = pg.page;
@@ -1326,7 +1395,7 @@
     let foot = '';
     if (cfg.user.isAdmin) {
       foot = `
-        <button type="button" class="btn btn--soft-danger" onclick="BCR.closeModal();BCR.deleteUnit(${u.id}, '${esc(u.code)}')">Hapus</button>
+        <button type="button" class="btn btn--soft-danger" onclick="BCR.closeModal();BCR.deleteUnit(${u.id})">Hapus</button>
         <span class="spacer" style="flex:1"></span>
         <button type="button" class="btn btn--primary" onclick="BCR.openUnitForm(${u.id})">Edit Unit</button>`;
     } else if (cfg.user.isSales && isAvail) {
@@ -1391,7 +1460,7 @@
             <td style="text-align:end">
               <div class="bcr-row-actions">
                 <button type="button" class="btn btn--ghost btn--sm" onclick="BCR.openUnitForm(${u.id})">Edit</button>
-                <button type="button" class="btn btn--soft-danger btn--sm" onclick="BCR.deleteUnit(${u.id}, '${esc(u.code)}')">Hapus</button>
+                <button type="button" class="btn btn--soft-danger btn--sm" onclick="BCR.deleteUnit(${u.id})">Hapus</button>
               </div>
             </td>`;
         } else if (cfg.user.isSales) {
@@ -1418,9 +1487,9 @@
       .join('');
   }
 
-  function openUnitForm(id = null, defaultBlock = 'A') {
+  function openUnitForm(id = null, defaultBlock = 'A1') {
     const u = id ? state.units.find((x) => Number(x.id) === Number(id)) : null;
-    const blockVal = u?.block || defaultBlock || 'A';
+    const blockVal = u?.block || defaultBlock || 'A1';
     openModal(
       u ? `Edit Unit ${u.code}` : `Tambah Unit (Blok ${blockVal})`,
       `
@@ -1505,7 +1574,9 @@
   }
 
   async function deleteUnit(id, code) {
-    if (!confirm(`Hapus unit ${code}?`)) return;
+    const unit = state.units.find((x) => Number(x.id) === Number(id));
+    const label = code || unit?.code || `#${id}`;
+    if (!confirm(`Hapus unit ${label}?`)) return;
     try {
       const data = await api(`/api/units/${id}`, { method: 'DELETE' });
       toast(data.message || 'Unit berhasil dihapus.');
@@ -1602,7 +1673,7 @@
                 ${
                   isSelf
                     ? ''
-                    : `<button type="button" class="btn btn--soft-danger btn--sm" onclick="BCR.deleteUser(${u.id}, '${esc(u.username)}')">Hapus</button>`
+                    : `<button type="button" class="btn btn--soft-danger btn--sm" onclick="BCR.deleteUser(${u.id})">Hapus</button>`
                 }
               </div>
             </td>
@@ -1700,7 +1771,9 @@
   }
 
   async function deleteUser(id, username) {
-    if (!confirm(`Hapus user @${username}?`)) return;
+    const user = state.users.find((x) => Number(x.id) === Number(id));
+    const label = username || user?.username || `#${id}`;
+    if (!confirm(`Hapus user @${label}?`)) return;
     try {
       const data = await api(`/api/users/${id}`, { method: 'DELETE' });
       delete state.revealedPw[id];
@@ -1944,12 +2017,39 @@
     renderRekap();
   }
 
+  function getFilteredRekapRows() {
+    const q = (document.getElementById('rekap-search')?.value || '').trim().toLowerCase();
+    return (state.rekapRows || []).filter((r) => {
+      if (state.rekapStatus !== 'all' && r.status !== state.rekapStatus) return false;
+      if (q) {
+        const hay = `${r.unit_code || ''} ${r.buyer_name || ''} ${r.sales_name || ''} ${r.payment_method || ''} ${r.periode || ''} ${r.due_date_note || ''} ${r.submission_code || ''}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }
+
+  function updateRekapExportLink() {
+    const expBtn = document.getElementById('rekap-export-btn');
+    if (!expBtn) return;
+    const yearEl = document.getElementById('rekap-year-select');
+    const year = yearEl ? yearEl.value : (state.rekapYear || '2026');
+    const q = (document.getElementById('rekap-search')?.value || '').trim();
+    const qs = new URLSearchParams({
+      scope: 'rekap',
+      year,
+      status: state.rekapStatus || 'all',
+      mode: state.rekapMode || 'summary',
+    });
+    if (q) qs.set('q', q);
+    expBtn.href = `${cfg.baseUrl}/api/submissions/export?${qs.toString()}`;
+  }
+
   async function loadRekap() {
     const yearEl = document.getElementById('rekap-year-select');
     const year = yearEl ? yearEl.value : '2026';
     state.rekapYear = year;
-    const expBtn = document.getElementById('rekap-export-btn');
-    if (expBtn) expBtn.href = `${cfg.baseUrl}/api/submissions/export?year=${encodeURIComponent(year)}`;
+    updateRekapExportLink();
     try {
       const data = await api(`/api/submissions/rekap?year=${encodeURIComponent(year)}`);
       state.rekapRows = data.rows || [];
@@ -1972,12 +2072,109 @@
     renderRekap();
   }
 
+  function resetRekapFilter() {
+    state.rekapStatus = 'all';
+    state.rekapPage = 1;
+    const qEl = document.getElementById('rekap-search');
+    const sEl = document.getElementById('rekap-status-select');
+    const yEl = document.getElementById('rekap-year-select');
+    if (qEl) qEl.value = '';
+    if (sEl) sEl.value = 'all';
+    if (yEl) yEl.value = '2026';
+    loadRekap();
+  }
+
+  function printRekap() {
+    const list = getFilteredRekapRows();
+    const fmtNum = (n) => Number(n || 0).toLocaleString('en-US');
+    const yearLabel = state.rekapYear === 'all' ? 'Semua Tahun' : `Tahun ${state.rekapYear}`;
+    const stLabels = { all: 'Semua Status', Lunas: 'Lunas', Approved: 'Berjalan', Pending: 'Diproses', Rejected: 'Ditolak' };
+    const q = (document.getElementById('rekap-search')?.value || '').trim();
+    const parts = [yearLabel, state.rekapMode === 'matrix' ? 'Cash In Bulanan' : 'Ringkasan', `Status: ${stLabels[state.rekapStatus] || state.rekapStatus}`];
+    if (q) parts.push(`Pencarian: "${q}"`);
+
+    const sumPriceAll = list.reduce((a, r) => a + Number(r.price || 0), 0);
+    const sumPaidAll = list.reduce((a, r) => a + Number(r.total_paid || 0), 0);
+    const sumRemAll = list.reduce((a, r) => a + Number(r.remaining || 0), 0);
+
+    let headHtml = '';
+    let bodyHtml = '';
+    let footHtml = '';
+
+    if (state.rekapMode === 'summary') {
+      headHtml = '<tr><th>No.</th><th>Blok / Unit</th><th>Nama Pembeli</th><th>Nilai Jual</th><th>Cara Bayar</th><th>Total Terbayar</th><th>Sisa</th><th>Status</th><th>Progress</th></tr>';
+      bodyHtml = list.length === 0
+        ? '<tr><td colspan="9" style="text-align:center;color:#647871;padding:18px">Tidak ada data rekap yang sesuai dengan filter.</td></tr>'
+        : list.map((r, i) => `<tr>
+            <td style="text-align:center">${i + 1}</td>
+            <td style="text-align:center"><b>${esc(r.unit_code)}</b></td>
+            <td><b>${esc(r.buyer_name)}</b><div style="font-size:9.5px;color:#647871">${esc(r.sales_name || '-')} · ${esc(r.periode || '')}</div></td>
+            <td style="text-align:right">${esc(fmtNum(r.price))}</td>
+            <td>${esc(r.payment_method || '-')}</td>
+            <td style="text-align:right">${esc(fmtNum(r.total_paid))}</td>
+            <td style="text-align:right">${esc(fmtNum(r.remaining))}</td>
+            <td style="text-align:center">${esc(stLabels[r.status] || r.status)}</td>
+            <td style="text-align:center">${Number(r.progress_pct || 0)}%</td>
+          </tr>`).join('');
+      footHtml = `<tr><td colspan="3">Total (${list.length} data)</td><td style="text-align:right">${esc(fmtNum(sumPriceAll))}</td><td></td><td style="text-align:right">${esc(fmtNum(sumPaidAll))}</td><td style="text-align:right">${esc(fmtNum(sumRemAll))}</td><td colspan="2"></td></tr>`;
+    } else {
+      const months = state.rekapMonths || [];
+      const baseCols = ['No.', 'Blok / Unit', 'Nama Pembeli', 'Nilai Jual', 'Sales', 'Cara Bayar'];
+      headHtml = '<tr>' + baseCols.map((h) => `<th>${esc(h)}</th>`).join('') + months.map((m) => `<th>${esc(m.label)}</th>`).join('') + '</tr>';
+      const totalCols = baseCols.length + months.length;
+      bodyHtml = list.length === 0
+        ? `<tr><td colspan="${totalCols}" style="text-align:center;color:#647871;padding:18px">Tidak ada data rekap yang sesuai dengan filter.</td></tr>`
+        : list.map((r, i) => `<tr>
+            <td style="text-align:center">${i + 1}</td>
+            <td style="text-align:center"><b>${esc(r.unit_code)}</b></td>
+            <td>${esc(r.buyer_name)}</td>
+            <td style="text-align:right">${esc(fmtNum(r.price))}</td>
+            <td>${esc(r.sales_name)}</td>
+            <td>${esc(r.payment_method)}</td>
+            ${months.map((m) => {
+              const hasKey = r.cash_in && Object.prototype.hasOwnProperty.call(r.cash_in, m.ym);
+              return `<td style="text-align:right">${hasKey ? esc(fmtNum(r.cash_in[m.ym])) : ''}</td>`;
+            }).join('')}
+          </tr>`).join('');
+      footHtml = `<tr><td colspan="3">Total (${list.length} data)</td><td style="text-align:right">${esc(fmtNum(sumPriceAll))}</td><td colspan="2"></td>${months.map((m) => {
+        const s = list.reduce((a, r) => a + Number((r.cash_in && r.cash_in[m.ym]) || 0), 0);
+        return `<td style="text-align:right">${s > 0 ? esc(fmtNum(s)) : ''}</td>`;
+      }).join('')}</tr>`;
+    }
+
+    const w = window.open('', '_blank', 'width=1160,height=760');
+    if (!w) {
+      toast('Popup diblokir browser. Izinkan popup untuk mencetak.', true);
+      return;
+    }
+    w.document.write(`<!doctype html><html lang="id"><head><meta charset="utf-8"><title>Rekap Data Penjualan - Bumi Citra Regency</title>
+      <style>
+        @page { size: A4 landscape; margin: 10mm; }
+        * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+        body { font-family: Arial, sans-serif; color: #11241f; margin: 0; padding: 14px; font-size: ${state.rekapMode === 'matrix' ? '8.5px' : '10.5px'}; }
+        h1 { margin: 0 0 4px; font-size: 16px; color: #113b31; }
+        .sub { margin: 0 0 10px; color: #4b6059; font-size: 10.5px; }
+        table { width: 100%; border-collapse: collapse; }
+        th, td { border: 1px solid #cbd5e1; padding: ${state.rekapMode === 'matrix' ? '4px 5px' : '6px 8px'}; vertical-align: middle; white-space: nowrap; }
+        th { background: #113b31; color: #fff; font-weight: 600; text-align: center; }
+        tbody tr:nth-child(even) td { background: #f7faf8; }
+        tfoot td { background: #e6f2ee; color: #113b31; font-weight: 700; border-top: 2px solid #113b31; }
+      </style></head><body>
+      <h1>Rekap Data Penjualan — Bumi Citra Regency</h1>
+      <p class="sub">${esc(parts.join(' · '))} &middot; ${list.length} data &middot; Dicetak ${esc(fmtDate(new Date().toISOString()))}</p>
+      <table><thead>${headHtml}</thead><tbody>${bodyHtml}</tbody><tfoot>${footHtml}</tfoot></table>
+      <script>window.onload = function(){ setTimeout(function(){ window.print(); }, 120); };<\/script>
+      </body></html>`);
+    w.document.close();
+  }
+
   function setRekapPage(p) {
     state.rekapPage = p;
     renderRekap();
   }
 
   function renderRekap() {
+    updateRekapExportLink();
     const thead = document.getElementById('rekap-thead');
     const tbody = document.getElementById('rekap-tbody');
     const tfoot = document.getElementById('rekap-tfoot');
@@ -1986,15 +2183,7 @@
     const tableEl = thead.closest('table');
     if (tableEl) tableEl.classList.toggle('is-matrix', state.rekapMode === 'matrix');
 
-    const q = (document.getElementById('rekap-search')?.value || '').trim().toLowerCase();
-    const list = (state.rekapRows || []).filter((r) => {
-      if (state.rekapStatus !== 'all' && r.status !== state.rekapStatus) return false;
-      if (q) {
-        const hay = `${r.unit_code} ${r.buyer_name} ${r.sales_name} ${r.payment_method} ${r.periode}`.toLowerCase();
-        if (!hay.includes(q)) return false;
-      }
-      return true;
-    });
+    const list = getFilteredRekapRows();
 
     const sumPriceAll = list.reduce((a, r) => a + Number(r.price || 0), 0);
     const sumPaidAll = list.reduce((a, r) => a + Number(r.total_paid || 0), 0);
@@ -2135,7 +2324,7 @@
           : scheds
               .map(
                 (s) => `
-                <tr class="bcr-clickable-row" onclick="BCR.fillScheduleEdit('${esc(s.period_ym)}', ${Number(s.amount_paid || 0)}, '${esc(s.note || '')}')">
+                <tr class="bcr-clickable-row" data-ym="${esc(s.period_ym)}" data-amount="${Number(s.amount_paid || 0)}" data-note="${esc(s.note || '')}" onclick="BCR.fillScheduleEdit(this.dataset.ym, Number(this.dataset.amount), this.dataset.note)">
                   <td><span class="bcr-mono">${esc(s.period_ym)}</span></td>
                   <td style="text-align:end;font-weight:600">${esc(rp(s.amount_paid))}</td>
                   <td><span class="badge ${Number(s.amount_paid) > 0 ? 'success' : 'warning'} dot">${esc(s.status || 'Lunas')}</span></td>
@@ -2233,12 +2422,6 @@
     try {
       const qs = new URLSearchParams({ date, level, category }).toString();
       const data = await api(`/api/logs?${qs}`);
-      if (dateEl && dateEl.tagName === 'SELECT' && Array.isArray(data.dates)) {
-        const cur = data.date || date;
-        dateEl.innerHTML = data.dates
-          .map((d) => `<option value="${esc(d)}" ${d === cur ? 'selected' : ''}>${esc(d)}</option>`)
-          .join('');
-      }
       const c = data.counts || {};
       const setTxt = (id, v) => {
         const el = document.getElementById(id);
@@ -2338,6 +2521,7 @@
     submitNewSubmission,
     openSubmissionDetail,
     printSubmission,
+    printSubmissionsList,
     submitDecision,
     onUnitSearch,
     setUnitFilter,
@@ -2363,6 +2547,8 @@
     setRekapMode,
     onRekapSearch,
     setRekapStatus,
+    resetRekapFilter,
+    printRekap,
     setRekapPage,
     openRekapSchedule,
     fillScheduleEdit,

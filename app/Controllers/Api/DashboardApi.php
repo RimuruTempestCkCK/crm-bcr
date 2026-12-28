@@ -116,6 +116,21 @@ class DashboardApi extends BaseApiController
                     }
                 }
             }
+            // Include finalized sale_contracts (not already linked to a submission) for non-Sales roles
+            foreach ($contracts as $c) {
+                if (! empty($c['submission_id']) && isset($linkedSubIds[(int) $c['submission_id']])) {
+                    continue;
+                }
+                $mk = $this->parsePeriodMonth((string) ($c['periode'] ?? ''));
+                $dk = $mk !== null ? $mk . '-01' : (! empty($c['created_at']) ? substr((string) $c['created_at'], 0, 10) : null);
+                if ($dk !== null && isset($buckets[$dk])) {
+                    $price = (int) ($c['price'] ?? 0);
+                    $buckets[$dk]['approved']++;
+                    $buckets[$dk]['revenue'] += $price;
+                    $soldTotal++;
+                    $soldRevenue += $price;
+                }
+            }
             $trend = array_values($buckets);
         } else {
             $buckets = [];
