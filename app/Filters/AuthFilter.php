@@ -70,7 +70,7 @@ class AuthFilter implements FilterInterface
             $rolePrefix = strtolower($canonicalRole); // admin | sales | sm | gm | dm | coo | direksi
             $rolePages  = match ($canonicalRole) {
                 Workflow::ROLE_ADMIN => ['dashboard', 'pengajuan', 'stok-unit', 'rekap-penjualan', 'users', 'ganti-password'],
-                Workflow::ROLE_SALES => ['dashboard', 'pengajuan', 'stok-unit', 'ganti-password'],
+                Workflow::ROLE_SALES => ['dashboard', 'pengajuan', 'stok-unit', 'komisi', 'ganti-password'],
                 default              => ['dashboard', 'pengajuan', 'stok-unit', 'rekap-penjualan', 'ganti-password'],
             };
             if ($isAndre) {

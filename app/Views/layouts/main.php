@@ -16,6 +16,7 @@
       'dashboard'       => 'Dashboard',
       'pengajuan'       => 'Pengajuan & Approval',
       'stok-unit'       => 'Stok Rumah',
+      'komisi'          => 'Komisi Saya',
       'rekap-penjualan' => 'Rekap Penjualan',
       'users'           => 'Kelola User',
       'logs'            => 'Log Sistem',
@@ -87,6 +88,12 @@
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 9.5 12 3l9 6.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1V9.5z"/></svg>
             <span>Stok Rumah</span>
           </a>
+          <?php if ($isSales): ?>
+            <a href="<?= base_url('sales/komisi') ?>" title="Komisi Saya" class="nav-link<?= $active === 'komisi' ? ' is-active' : '' ?>"<?= $active === 'komisi' ? ' aria-current="page"' : '' ?>>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+              <span>Komisi Saya</span>
+            </a>
+          <?php endif; ?>
         </nav>
 
         <?php if (! $isSales || $isAndre): ?>

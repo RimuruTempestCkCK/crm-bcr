@@ -35,6 +35,9 @@ $routes->group('', ['filter' => 'auth'], static function (RouteCollection $route
             if ($prefix === 'admin') {
                 $routes->get('users', 'Users::index');
             }
+            if ($prefix === 'sales') {
+                $routes->get('komisi', 'Komisi::index');
+            }
             if ($prefix !== 'sales') {
                 $routes->get('rekap-penjualan', 'RekapPenjualan::index');
             }
@@ -52,6 +55,9 @@ $routes->group('', ['filter' => 'auth'], static function (RouteCollection $route
         $routes->get('submissions/rekap/(:num)/schedule', 'Api\SubmissionApi::rekapSchedule/$1');
         $routes->post('submissions/rekap/(:num)/payment', 'Api\SubmissionApi::saveRekapPayment/$1');
         $routes->get('submissions/export', 'Api\SubmissionApi::exportExcel');
+        $routes->get('komisi', 'Api\SubmissionApi::komisi');
+        $routes->get('settings/commission', 'Api\SubmissionApi::getCommissionRate');
+        $routes->post('settings/commission', 'Api\SubmissionApi::saveCommissionRate');
         $routes->get('submissions/(:num)', 'Api\SubmissionApi::show/$1');
         $routes->post('submissions', 'Api\SubmissionApi::create');
         $routes->post('submissions/(:num)/decide', 'Api\SubmissionApi::decide/$1');

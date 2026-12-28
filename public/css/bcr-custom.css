@@ -364,6 +364,26 @@ code,
   margin-top: 4px;
 }
 
+.bcr-req {
+  color: #dc2626;
+  font-weight: 700;
+  margin-left: 2px;
+}
+
+:root[data-theme='dark'] .bcr-req {
+  color: #f87171;
+}
+
+.bcr-req-note {
+  font-size: 11.5px;
+  color: #dc2626;
+  margin-bottom: 10px;
+}
+
+:root[data-theme='dark'] .bcr-req-note {
+  color: #f87171;
+}
+
 .bcr-alert-compact {
   margin-top: 8px;
   padding: 10px 12px;

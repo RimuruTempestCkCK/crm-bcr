@@ -86,16 +86,30 @@ class UnitApi extends BaseApiController
             $status = 'Belum Dibuka';
         }
 
+        $pricesJson = null;
+        if (isset($in['prices']) && is_array($in['prices'])) {
+            $cleanPrices = [];
+            foreach ($in['prices'] as $pm => $val) {
+                $pmKey = trim((string) $pm);
+                $num   = max(0, (int) $val);
+                if ($pmKey !== '' && $num > 0) {
+                    $cleanPrices[$pmKey] = $num;
+                }
+            }
+            $pricesJson = json_encode($cleanPrices, JSON_UNESCAPED_UNICODE);
+        }
+
         $id = $unitModel->insert([
             'code'          => $code,
             'project_name'  => trim((string) ($in['project_name'] ?? 'Bumi Citra Regency')) ?: 'Bumi Citra Regency',
-            'cluster_name'  => trim((string) ($in['cluster_name'] ?? 'Asoka')) ?: 'Asoka',
+            'cluster_name'  => trim((string) ($in['cluster_name'] ?? '')),
             'block'         => strtoupper(trim((string) ($in['block'] ?? substr($code, 0, 1)))) ?: 'A1',
             'unit_type'     => trim((string) ($in['unit_type'] ?? '45/90')) ?: '45/90',
             'category'      => trim((string) ($in['category'] ?? '')) ?: null,
             'land_area'     => max(1, (int) ($in['land_area'] ?? 90)),
             'building_area' => max(1, (int) ($in['building_area'] ?? 45)),
             'base_price'    => max(0, (int) ($in['base_price'] ?? 0)),
+            'prices_json'   => $pricesJson,
             'is_open'       => $isOpen,
             'status'        => $status,
             'notes'         => trim((string) ($in['notes'] ?? '')),
@@ -154,16 +168,29 @@ class UnitApi extends BaseApiController
         $data = [
             'code'          => $newCode,
             'project_name'  => trim((string) ($in['project_name'] ?? $unit['project_name'])) ?: 'Bumi Citra Regency',
-            'cluster_name'  => trim((string) ($in['cluster_name'] ?? $unit['cluster_name'])) ?: 'Asoka',
+            'cluster_name'  => array_key_exists('cluster_name', $in) ? trim((string) $in['cluster_name']) : (string) ($unit['cluster_name'] ?? ''),
             'block'         => strtoupper(trim((string) ($in['block'] ?? $unit['block']))) ?: 'A',
             'unit_type'     => trim((string) ($in['unit_type'] ?? $unit['unit_type'])) ?: '45/90',
             'land_area'     => max(1, (int) ($in['land_area'] ?? $unit['land_area'])),
             'building_area' => max(1, (int) ($in['building_area'] ?? $unit['building_area'])),
             'base_price'    => max(0, (int) ($in['base_price'] ?? $unit['base_price'])),
+            'category'      => array_key_exists('category', $in) ? (trim((string) $in['category']) ?: null) : ($unit['category'] ?? null),
             'is_open'       => $isOpen,
             'status'        => $status,
             'notes'         => array_key_exists('notes', $in) ? trim((string) $in['notes']) : (string) ($unit['notes'] ?? ''),
         ];
+
+        if (isset($in['prices']) && is_array($in['prices'])) {
+            $cleanPrices = [];
+            foreach ($in['prices'] as $pm => $val) {
+                $pmKey = trim((string) $pm);
+                $num   = max(0, (int) $val);
+                if ($pmKey !== '' && $num > 0) {
+                    $cleanPrices[$pmKey] = $num;
+                }
+            }
+            $data['prices_json'] = json_encode($cleanPrices, JSON_UNESCAPED_UNICODE);
+        }
 
         $unitModel->update($id, $data);
         ActivityLogger::log('UNIT', 'Edit Unit', "Memperbarui unit {$newCode} (status: {$unit['status']} -> {$status}).", 'INFO');

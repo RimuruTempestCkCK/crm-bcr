@@ -11,6 +11,11 @@
       <button type="button" class="bcr-tab is-active" id="rk-tab-summary" role="tab" aria-selected="true" onclick="BCR.setRekapMode('summary')">Ringkasan</button>
       <button type="button" class="bcr-tab" id="rk-tab-matrix" role="tab" aria-selected="false" onclick="BCR.setRekapMode('matrix')">Cash In Bulanan</button>
     </div>
+    <?php if (session('user_role') === 'Admin'): ?>
+      <button type="button" class="btn btn--ghost" id="rekap-commission-btn" onclick="BCR.openCommissionModal()">
+        Komisi <span id="rekap-commission-label">1,5%</span>
+      </button>
+    <?php endif; ?>
     <button type="button" class="btn btn--ghost" onclick="BCR.printRekap()">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
       Cetak

@@ -96,8 +96,8 @@ class SubmissionApi extends BaseApiController
             $dueDateNote = 'Setiap Tanggal ' . (int) $dm[1];
         }
         $price         = max(0, (int) ($in['price'] ?? 0));
-        // Booking Fee is fixed for Sales (cannot be tampered with client-side)
-        $bookingFee    = 5000000;
+        // Booking Fee removed from Sales submission form (default 0)
+        $bookingFee    = 0;
         $salesNote     = trim((string) ($in['sales_note'] ?? ''));
 
         if ($unitId <= 0 || $buyerName === '' || $buyerPhone === '') {
@@ -584,14 +584,16 @@ class SubmissionApi extends BaseApiController
         $allRows               = $this->buildRekapRows();
         $rows                  = self::filterRekapRows($allRows, $yearParam, $statusParam, $searchParam);
         $years                 = range(2026, 2036);
+        $ratePct               = $this->commissionRatePct();
 
         return $this->jsonOk([
-            'year'   => $yearParam,
-            'status' => $statusParam,
-            'q'      => $searchParam,
-            'years'  => $years,
-            'months' => $months,
-            'rows'   => $rows,
+            'year'     => $yearParam,
+            'status'   => $statusParam,
+            'q'        => $searchParam,
+            'rate_pct' => $ratePct,
+            'years'    => $years,
+            'months'   => $months,
+            'rows'     => $rows,
         ]);
     }
 
@@ -725,6 +727,133 @@ class SubmissionApi extends BaseApiController
     }
 
     /**
+     * Returns Sales' personal commission summary (1.5% of payment scheme price):
+     * - total_cair     : Approved by Direksi (siap dicairkan)
+     * - total_estimasi : Pending / Revisi (estimasi)
+     */
+    public function komisi(): ResponseInterface
+    {
+        if ($denied = $this->requireRoles([Workflow::ROLE_SALES], 'Halaman komisi hanya untuk role Sales.')) {
+            return $denied;
+        }
+
+        $userId = $this->currentUser()['id'];
+        $rows   = (new SubmissionModel())
+            ->where('sales_user_id', $userId)
+            ->orderBy('id', 'DESC')
+            ->findAll();
+
+        $ratePct       = $this->commissionRatePct();
+        $rate          = $ratePct / 100;
+        $totalCair     = 0;
+        $totalEstimasi = 0;
+        $totalUnitOk   = 0;
+        $totalNilaiOk  = 0;
+
+        foreach ($rows as &$s) {
+            $price      = (int) ($s['price'] ?? 0);
+            $komisi     = (int) round($price * $rate);
+            $status     = (string) ($s['status'] ?? 'Pending');
+            $s['komisi']      = $komisi;
+            $s['stage_short'] = Workflow::stageShort((int) ($s['current_stage'] ?? 1));
+            $s['stage_label'] = Workflow::stageLabel((int) ($s['current_stage'] ?? 1));
+
+            if ($status === 'Approved') {
+                $totalCair   += $komisi;
+                $totalUnitOk++;
+                $totalNilaiOk += $price;
+            } elseif (in_array($status, ['Pending', 'Revisi'], true)) {
+                $totalEstimasi += $komisi;
+            }
+        }
+        unset($s);
+
+        return $this->jsonOk([
+            'rate_pct' => $ratePct,
+            'summary'  => [
+                'total_cair'      => $totalCair,
+                'total_estimasi'  => $totalEstimasi,
+                'total_unit_ok'   => $totalUnitOk,
+                'total_nilai_ok'  => $totalNilaiOk,
+            ],
+            'rows' => $rows,
+        ]);
+    }
+
+    public function getCommissionRate(): ResponseInterface
+    {
+        return $this->jsonOk(['rate_pct' => $this->commissionRatePct()]);
+    }
+
+    public function saveCommissionRate(): ResponseInterface
+    {
+        if ($denied = $this->requireRoles([Workflow::ROLE_ADMIN], 'Hanya Admin yang dapat mengubah persentase komisi.')) {
+            return $denied;
+        }
+
+        $in      = $this->input();
+        $raw     = str_replace(',', '.', trim((string) ($in['rate_pct'] ?? '')));
+        if ($raw === '' || ! is_numeric($raw)) {
+            return $this->jsonError('Persentase komisi harus berupa angka (contoh: 1.5).');
+        }
+        $ratePct = round((float) $raw, 2);
+        if ($ratePct < 0 || $ratePct > 100) {
+            return $this->jsonError('Persentase komisi harus di antara 0% dan 100%.');
+        }
+
+        $oldRate = $this->commissionRatePct();
+        $db      = Database::connect();
+        $now     = date('Y-m-d H:i:s');
+        $actor   = (string) (session()->get('user_username') ?? 'admin');
+        $valStr  = rtrim(rtrim(number_format($ratePct, 2, '.', ''), '0'), '.');
+        if ($valStr === '') {
+            $valStr = '0';
+        }
+
+        $exists = $db->table('app_settings')->where('setting_key', 'commission_rate_pct')->get()->getRowArray();
+        if ($exists) {
+            $db->table('app_settings')->where('setting_key', 'commission_rate_pct')->update([
+                'setting_value' => $valStr,
+                'updated_by'    => $actor,
+                'updated_at'    => $now,
+            ]);
+        } else {
+            $db->table('app_settings')->insert([
+                'setting_key'   => 'commission_rate_pct',
+                'setting_value' => $valStr,
+                'updated_by'    => $actor,
+                'updated_at'    => $now,
+            ]);
+        }
+
+        ActivityLogger::log('SETTING', 'Ubah Komisi', "Persentase komisi diubah: {$oldRate}% -> {$ratePct}%.", 'INFO');
+
+        return $this->jsonOk([
+            'message'  => 'Persentase komisi berhasil diperbarui menjadi ' . str_replace('.', ',', $valStr) . '%.',
+            'rate_pct' => $ratePct,
+        ]);
+    }
+
+    private function commissionRatePct(): float
+    {
+        try {
+            $db = Database::connect();
+            if ($db->tableExists('app_settings')) {
+                $row = $db->table('app_settings')->where('setting_key', 'commission_rate_pct')->get()->getRowArray();
+                if ($row && is_numeric($row['setting_value'])) {
+                    $v = (float) $row['setting_value'];
+                    if ($v >= 0 && $v <= 100) {
+                        return $v;
+                    }
+                }
+            }
+        } catch (\Throwable) {
+        }
+
+        return 1.5;
+    }
+
+    /**
      * Generates a clean, formatted Excel-compatible (.xls) report respecting active filters.
      * Supports two scopes:
      *  - scope=submissions : exports filtered rows from /pengajuan (all roles, Sales sees own)
@@ -779,9 +908,11 @@ class SubmissionApi extends BaseApiController
         }
         $filterDesc = implode(' · ', $filterParts);
 
+        $ratePct     = $this->commissionRatePct();
+        $rateLabel   = str_replace('.', ',', rtrim(rtrim(number_format($ratePct, 2, '.', ''), '0'), '.')) ?: '0';
         $baseHeaders = $modeParam === 'summary'
-            ? ['No.', 'Blok / Unit', 'Nama Pembeli', 'Nilai Jual', 'Total Terbayar', 'Sisa Piutang', 'Progress (%)', 'Sales', 'Cara Bayar', 'Periode', 'Jatuh Tempo', 'Status']
-            : ['No.', 'Blok / Unit', 'Nama Pembeli', 'Nilai Jual', 'Total Terbayar', 'Sisa Piutang', 'Sales', 'Cara Bayar', 'Periode', 'Jatuh Tempo', 'Status'];
+            ? ['No.', 'Blok / Unit', 'Nama Pembeli', 'Nilai Jual', "Komisi ({$rateLabel}%)", 'Total Terbayar', 'Sisa Piutang', 'Progress (%)', 'Sales', 'Cara Bayar', 'Periode', 'Jatuh Tempo', 'Status']
+            : ['No.', 'Blok / Unit', 'Nama Pembeli', 'Nilai Jual', "Komisi ({$rateLabel}%)", 'Total Terbayar', 'Sisa Piutang', 'Sales', 'Cara Bayar', 'Periode', 'Jatuh Tempo', 'Status'];
         $colspan = count($baseHeaders) + count($cashCols);
 
         $html  = '<!doctype html><html><head><meta charset="utf-8"><style>';
@@ -810,21 +941,25 @@ class SubmissionApi extends BaseApiController
 
         $no        = 1;
         $sumPrice  = 0;
+        $sumKomisi = 0;
         $sumPaid   = 0;
         $sumRem    = 0;
         $monthSums = array_fill_keys(array_column($cashCols, 'ym'), 0);
 
         foreach ($combined as $idx => $row) {
-            $sumPrice += (int) $row['price'];
-            $sumPaid  += (int) $row['total_paid'];
-            $sumRem   += (int) $row['remaining'];
-            $cls       = ($idx % 2 === 1) ? ' class="zebra"' : '';
+            $komisiVal = (int) ($row['commission'] ?? round(((int) $row['price']) * ($ratePct / 100)));
+            $sumPrice  += (int) $row['price'];
+            $sumKomisi += $komisiVal;
+            $sumPaid   += (int) $row['total_paid'];
+            $sumRem    += (int) $row['remaining'];
+            $cls        = ($idx % 2 === 1) ? ' class="zebra"' : '';
 
             $html .= '<tr' . $cls . '>';
             $html .= '<td class="center">' . $no++ . '</td>';
             $html .= '<td class="center"><b>' . $esc($row['unit_code']) . '</b></td>';
             $html .= '<td>' . $esc($row['buyer_name']) . '</td>';
             $html .= '<td class="num">' . (int) $row['price'] . '</td>';
+            $html .= '<td class="num">' . $komisiVal . '</td>';
             $html .= '<td class="num">' . (int) $row['total_paid'] . '</td>';
             $html .= '<td class="num">' . (int) $row['remaining'] . '</td>';
             if ($modeParam === 'summary') {
@@ -855,6 +990,7 @@ class SubmissionApi extends BaseApiController
         $html    .= '<tr class="total">';
         $html    .= '<td colspan="3">TOTAL (' . count($combined) . ' data)</td>';
         $html    .= '<td class="num">' . $sumPrice . '</td>';
+        $html    .= '<td class="num">' . $sumKomisi . '</td>';
         $html    .= '<td class="num">' . $sumPaid . '</td>';
         $html    .= '<td class="num">' . $sumRem . '</td>';
         $html    .= '<td colspan="' . $tailSpan . '"></td>';
@@ -1021,6 +1157,7 @@ class SubmissionApi extends BaseApiController
         $rows         = [];
         $linkedSubIds = [];
         $db           = Database::connect();
+        $rate         = $this->commissionRatePct() / 100;
 
         // 1. Normalized sale_contracts + payment_schedules (primary source)
         if ($db->tableExists('sale_contracts') && $db->tableExists('payment_schedules')) {
@@ -1061,6 +1198,7 @@ class SubmissionApi extends BaseApiController
                     'unit_code'       => (string) ($c['unit_code'] ?? ''),
                     'buyer_name'      => (string) ($c['buyer_name'] ?? ''),
                     'price'           => $price,
+                    'commission'      => (int) round($price * $rate),
                     'sales_name'      => (string) ($c['sales_name'] ?? ''),
                     'payment_method'  => (string) ($c['payment_label'] ?? ''),
                     'periode'         => (string) ($c['periode'] ?? ''),
@@ -1103,6 +1241,7 @@ class SubmissionApi extends BaseApiController
                 'unit_code'       => (string) ($s['unit_code'] ?? ''),
                 'buyer_name'      => (string) ($s['buyer_name'] ?? ''),
                 'price'           => $price,
+                'commission'      => (int) round($price * $rate),
                 'sales_name'      => (string) ($s['sales_name'] ?? ''),
                 'payment_method'  => (string) ($s['payment_method'] ?? ''),
                 'periode'         => $periode,

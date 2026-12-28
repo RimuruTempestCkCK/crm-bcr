@@ -15,7 +15,7 @@ class SchemaEnsurer
             return;
         }
 
-        $flagFile = WRITEPATH . 'cache/schema_approval_v7.flag';
+        $flagFile = WRITEPATH . 'cache/schema_approval_v8.flag';
         if (! $force && is_file($flagFile)) {
             self::$checked = true;
 
@@ -33,6 +33,7 @@ class SchemaEnsurer
             self::ensureSalesRekap($db, $forge);
             self::ensurePaymentTables($db, $forge);
             self::ensureActivityLogs($db, $forge);
+            self::ensureAppSettings($db, $forge);
             self::seedDefaults($db);
             self::ensurePricelistAndRoles($db);
 
@@ -380,6 +381,30 @@ class SchemaEnsurer
         $forge->addKey('level');
         $forge->addKey('category');
         $forge->createTable('activity_logs', true);
+    }
+
+    private static function ensureAppSettings($db, $forge): void
+    {
+        if (! $db->tableExists('app_settings')) {
+            $forge->addField([
+                'setting_key'   => ['type' => 'VARCHAR', 'constraint' => 60],
+                'setting_value' => ['type' => 'VARCHAR', 'constraint' => 255, 'default' => ''],
+                'updated_by'    => ['type' => 'VARCHAR', 'constraint' => 60, 'null' => true],
+                'updated_at'    => ['type' => 'DATETIME', 'null' => true],
+            ]);
+            $forge->addKey('setting_key', true);
+            $forge->createTable('app_settings', true);
+        }
+
+        $exists = $db->table('app_settings')->where('setting_key', 'commission_rate_pct')->get()->getRowArray();
+        if (! $exists) {
+            $db->table('app_settings')->insert([
+                'setting_key'   => 'commission_rate_pct',
+                'setting_value' => '1.5',
+                'updated_by'    => 'system',
+                'updated_at'    => date('Y-m-d H:i:s'),
+            ]);
+        }
     }
 
     private static function seedDefaults($db): void
