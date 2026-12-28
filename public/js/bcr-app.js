@@ -1061,6 +1061,9 @@
         : '';
 
       const lastRevisi = [...logs].reverse().find((l) => String(l.decision || '').toLowerCase() === 'revisi');
+      const revisiBannerHtml = (s.status === 'Revisi' && lastRevisi && !s.can_resubmit)
+        ? `<div class="alert warning" style="margin-top:8px;padding:10px 12px;font-size:12.5px;white-space:pre-wrap"><strong>Catatan Revisi Direksi (${esc(lastRevisi.actor_name)}):</strong>\n${esc(lastRevisi.note || '-')}</div>`
+        : '';
       const resubmitHtml = s.can_resubmit
         ? `
           <div class="bcr-decision">
@@ -1132,6 +1135,7 @@
           ${renderMiniSteps(s)}
           ${pendingInfoHtml}
         </div>
+        ${revisiBannerHtml}
         ${decisionHtml}
         ${resubmitHtml}
         <div>
