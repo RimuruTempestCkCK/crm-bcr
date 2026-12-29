@@ -4,6 +4,7 @@
   const PAGE_SIZE = 50;
   const DASH_PAGE_SIZE = 5;
 
+  const CURRENT_REKAP_YEAR = String(Math.max(2026, new Date().getFullYear()));
   const state = {
     recent: [],
     submissions: [],
@@ -22,7 +23,7 @@
     userPage: 1,
     rekapRows: [],
     rekapMonths: [],
-    rekapYear: '2026',
+    rekapYear: CURRENT_REKAP_YEAR,
     rekapMode: 'summary',
     rekapStatus: 'all',
     rekapPage: 1,
@@ -844,8 +845,6 @@
     const label = formatDueDateNote(el?.value || '');
     hint.textContent = label ? `Format tersimpan: ${label}` : 'Pilih tanggal jatuh tempo bulanan.';
   }
-
-  const DEFAULT_BOOKING_FEE = 5000000;
 
   async function openNewSubmission(preselectUnitId = null, preselectPaymentMethod = '') {
     try {
@@ -1853,7 +1852,7 @@
           </div>
           <div class="field">
             <label class="field-label" for="u_price">Harga Dasar (Rp)<span class="bcr-req" aria-hidden="true">*</span></label>
-            <input id="u_price" name="base_price" class="input" type="number" min="0" value="${esc(u?.base_price || 750000000)}" required />
+            <input id="u_price" name="base_price" class="input" type="number" min="0" value="${u?.base_price ? esc(u.base_price) : ''}" placeholder="Masukkan harga dasar" required />
           </div>
           <div class="field">
             <label class="field-label" for="u_status">Status<span class="bcr-req" aria-hidden="true">*</span></label>
@@ -2384,7 +2383,7 @@
     const expBtn = document.getElementById('rekap-export-btn');
     if (!expBtn) return;
     const yearEl = document.getElementById('rekap-year-select');
-    const year = yearEl ? yearEl.value : (state.rekapYear || '2026');
+    const year = yearEl ? yearEl.value : (state.rekapYear || CURRENT_REKAP_YEAR);
     const q = (document.getElementById('rekap-search')?.value || '').trim();
     const qs = new URLSearchParams({
       scope: 'rekap',
@@ -2400,7 +2399,7 @@
 
   async function loadRekap() {
     const yearEl = document.getElementById('rekap-year-select');
-    const year = yearEl ? yearEl.value : '2026';
+    const year = yearEl ? yearEl.value : CURRENT_REKAP_YEAR;
     state.rekapYear = year;
     updateRekapExportLink();
     try {
@@ -2472,7 +2471,7 @@
     const yEl = document.getElementById('rekap-year-select');
     if (qEl) qEl.value = '';
     if (sEl) sEl.value = 'all';
-    if (yEl) yEl.value = '2026';
+    if (yEl) yEl.value = CURRENT_REKAP_YEAR;
     loadRekap();
   }
 
@@ -2717,7 +2716,7 @@
       const scheds = data.schedules || [];
       const paidTotal = scheds.reduce((a, s) => a + Number(s.amount_paid || 0), 0);
       const rem = Math.max(0, Number(c.price || 0) - paidTotal);
-      const defaultYm = focusYm || (scheds[scheds.length - 1]?.period_ym || `${state.rekapYear || '2026'}-01`);
+      const defaultYm = focusYm || (scheds[scheds.length - 1]?.period_ym || `${state.rekapYear || CURRENT_REKAP_YEAR}-01`);
       const existing = scheds.find((s) => s.period_ym === defaultYm);
 
       const canEditPay = Boolean(cfg.user.isAdmin);
@@ -3161,7 +3160,7 @@
       <form id="disburse-form" onsubmit="BCR.submitDisburse(event, ${r.id})">
         <div class="field">
           <label class="field-label" for="disb_note">Catatan / No. Referensi Transfer (opsional)</label>
-          <input id="disb_note" name="note" class="input" placeholder="Contoh: TRF BCA 29/12/2026" />
+          <input id="disb_note" name="note" class="input" placeholder="No. referensi / keterangan transfer" />
         </div>
       </form>`,
       `
