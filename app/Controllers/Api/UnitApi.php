@@ -12,6 +12,18 @@ class UnitApi extends BaseApiController
 {
     public function index(): ResponseInterface
     {
+        if ($denied = $this->requireRoles([
+            Workflow::ROLE_ADMIN,
+            Workflow::ROLE_SALES,
+            Workflow::ROLE_SM,
+            Workflow::ROLE_GM,
+            Workflow::ROLE_DM,
+            Workflow::ROLE_COO,
+            Workflow::ROLE_DIREKSI,
+        ], 'Role Finance tidak memiliki akses ke master stok rumah.')) {
+            return $denied;
+        }
+
         $units = (new UnitModel())->orderBy('code', 'ASC')->findAll();
 
         $isSales       = $this->isSales();
@@ -154,6 +166,20 @@ class UnitApi extends BaseApiController
         }
 
         if ($status !== (string) $unit['status']) {
+            if (strtolower(trim((string) ($unit['status'] ?? ''))) === 'terjual') {
+                return $this->jsonError(
+                    'Status unit ' . $unit['code'] . ' yang sudah Terjual tidak dapat diubah secara manual.'
+                );
+            }
+            $approvedSub = (new SubmissionModel())
+                ->where('unit_id', $id)
+                ->where('status', 'Approved')
+                ->first();
+            if ($approvedSub) {
+                return $this->jsonError(
+                    'Status unit ' . $unit['code'] . ' tidak dapat diubah karena sudah memiliki pengajuan disetujui (' . $approvedSub['submission_code'] . ').'
+                );
+            }
             $activeSub = (new SubmissionModel())
                 ->where('unit_id', $id)
                 ->whereIn('status', ['Pending', 'Revisi'])
@@ -211,6 +237,26 @@ class UnitApi extends BaseApiController
         $unit      = $unitModel->find($id);
         if (! $unit) {
             return $this->jsonError('Unit rumah tidak ditemukan.', 404);
+        }
+
+        if (strtolower(trim((string) ($unit['status'] ?? ''))) === 'terjual') {
+            return $this->jsonError('Unit ' . $unit['code'] . ' sudah berstatus Terjual dan tidak dapat dihapus.');
+        }
+
+        $approvedSub = (new SubmissionModel())
+            ->where('unit_id', $id)
+            ->where('status', 'Approved')
+            ->first();
+        if ($approvedSub) {
+            return $this->jsonError('Unit ' . $unit['code'] . ' sudah memiliki pengajuan disetujui (' . $approvedSub['submission_code'] . ') dan tidak dapat dihapus.');
+        }
+
+        $db = \Config\Database::connect();
+        if ($db->tableExists('sale_contracts')) {
+            $linkedContract = $db->table('sale_contracts')->select('id')->where('unit_code', (string) $unit['code'])->get()->getRowArray();
+            if ($linkedContract) {
+                return $this->jsonError('Unit ' . $unit['code'] . ' terhubung dengan kontrak penjualan aktif dan tidak dapat dihapus.');
+            }
         }
 
         $activeSub = (new SubmissionModel())

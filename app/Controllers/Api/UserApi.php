@@ -86,7 +86,7 @@ class UserApi extends BaseApiController
             return $this->jsonError('Username hanya boleh huruf kecil, angka, titik, garis bawah, atau strip (3-40 karakter).');
         }
         if (! in_array($role, Workflow::ALL_ROLES, true)) {
-            return $this->jsonError('Role tidak valid. Pilih Sales, Admin, SM, GM, atau DM.');
+            return $this->jsonError('Role tidak valid. Pilih Sales, SM, GM, DM, COO, Direksi, Finance, atau Admin.');
         }
         if (strlen($password) < 4) {
             return $this->jsonError('Password minimal 4 karakter.');
@@ -157,7 +157,7 @@ class UserApi extends BaseApiController
             return $this->jsonError('Username hanya boleh huruf kecil, angka, titik, garis bawah, atau strip (3-40 karakter).');
         }
         if (! in_array($role, Workflow::ALL_ROLES, true)) {
-            return $this->jsonError('Role tidak valid. Pilih Sales, Admin, SM, GM, atau DM.');
+            return $this->jsonError('Role tidak valid. Pilih Sales, SM, GM, DM, COO, Direksi, Finance, atau Admin.');
         }
 
         $dup = $model->where('username', $username)->where('id !=', $id)->first();

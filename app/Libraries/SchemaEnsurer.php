@@ -231,6 +231,12 @@ class SchemaEnsurer
             if (! $db->fieldExists('commission_paid_note', 'submissions')) {
                 $add['commission_paid_note'] = ['type' => 'VARCHAR', 'constraint' => 255, 'null' => true];
             }
+            if (! $db->fieldExists('commission_rate_pct', 'submissions')) {
+                $add['commission_rate_pct'] = ['type' => 'DECIMAL', 'constraint' => '5,2', 'null' => true, 'default' => null];
+            }
+            if (! $db->fieldExists('commission_amount', 'submissions')) {
+                $add['commission_amount'] = ['type' => 'BIGINT', 'unsigned' => true, 'null' => true, 'default' => null];
+            }
             if ($add !== []) {
                 $forge->addColumn('submissions', $add);
             }
@@ -251,7 +257,6 @@ class SchemaEnsurer
             'periode_label'   => ['type' => 'VARCHAR', 'constraint' => 40, 'null' => true],
             'due_date_note'   => ['type' => 'VARCHAR', 'constraint' => 80, 'null' => true],
             'price'           => ['type' => 'BIGINT', 'unsigned' => true, 'default' => 0],
-            'booking_fee'     => ['type' => 'BIGINT', 'unsigned' => true, 'default' => 0],
             'sales_note'      => ['type' => 'TEXT', 'null' => true],
             'current_stage'   => ['type' => 'TINYINT', 'constraint' => 2, 'unsigned' => true, 'default' => 1],
             'status'          => ['type' => 'VARCHAR', 'constraint' => 20, 'default' => 'Pending'],
@@ -261,6 +266,8 @@ class SchemaEnsurer
             'commission_paid_at' => ['type' => 'DATETIME', 'null' => true],
             'commission_paid_by' => ['type' => 'VARCHAR', 'constraint' => 60, 'null' => true],
             'commission_paid_note' => ['type' => 'VARCHAR', 'constraint' => 255, 'null' => true],
+            'commission_rate_pct'  => ['type' => 'DECIMAL', 'constraint' => '5,2', 'null' => true, 'default' => null],
+            'commission_amount'    => ['type' => 'BIGINT', 'unsigned' => true, 'null' => true, 'default' => null],
             'created_at'      => ['type' => 'DATETIME', 'null' => true],
             'updated_at'      => ['type' => 'DATETIME', 'null' => true],
         ]);
@@ -352,8 +359,13 @@ class SchemaEnsurer
             ]);
             $forge->addKey('id', true);
             $forge->addKey('legacy_rekap_id');
-            $forge->addKey('submission_id');
+            $forge->addUniqueKey('submission_id', 'uq_sale_contracts_submission_id');
             $forge->createTable('sale_contracts', true);
+        } else {
+            try {
+                $db->query('ALTER TABLE `sale_contracts` ADD UNIQUE INDEX `uq_sale_contracts_submission_id` (`submission_id`)');
+            } catch (Throwable) {
+            }
         }
 
         if (! $db->tableExists('payment_schedules')) {
@@ -370,8 +382,13 @@ class SchemaEnsurer
                 'updated_at'  => ['type' => 'DATETIME', 'null' => true],
             ]);
             $forge->addKey('id', true);
-            $forge->addKey(['contract_id', 'period_ym']);
+            $forge->addUniqueKey(['contract_id', 'period_ym'], 'uq_payment_schedules_contract_period');
             $forge->createTable('payment_schedules', true);
+        } else {
+            try {
+                $db->query('ALTER TABLE `payment_schedules` ADD UNIQUE INDEX `uq_payment_schedules_contract_period` (`contract_id`, `period_ym`)');
+            } catch (Throwable) {
+            }
         }
     }
 

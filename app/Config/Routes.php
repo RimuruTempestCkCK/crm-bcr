@@ -49,7 +49,7 @@ $routes->group('', ['filter' => 'auth'], static function (RouteCollection $route
         // Dashboard summary
         $routes->get('dashboard', 'Api\DashboardApi::summary');
 
-        // Pengajuan & Approval Berjenjang (Sales -> Admin -> SM -> GM -> DM)
+        // Pengajuan & Approval Berjenjang (Sales -> SM -> GM -> DM -> COO -> Direksi)
         $routes->get('submissions', 'Api\SubmissionApi::index');
         $routes->get('submissions/rekap', 'Api\SubmissionApi::rekap');
         $routes->get('submissions/rekap/(:num)/schedule', 'Api\SubmissionApi::rekapSchedule/$1');

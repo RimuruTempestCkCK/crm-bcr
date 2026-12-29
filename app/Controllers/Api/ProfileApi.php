@@ -37,6 +37,7 @@ class ProfileApi extends BaseApiController
             'password_hash'      => password_hash($newPassword, PASSWORD_DEFAULT),
             'password_encrypted' => PasswordVault::encrypt($newPassword),
         ]);
+        session()->regenerate(true);
         ActivityLogger::log('PROFILE', 'Ganti Password', 'User mengubah password akun sendiri.', 'INFO');
 
         return $this->jsonOk([

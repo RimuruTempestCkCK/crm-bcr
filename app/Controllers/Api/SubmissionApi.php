@@ -14,6 +14,18 @@ class SubmissionApi extends BaseApiController
 {
     public function index(): ResponseInterface
     {
+        if ($denied = $this->requireRoles([
+            Workflow::ROLE_ADMIN,
+            Workflow::ROLE_SALES,
+            Workflow::ROLE_SM,
+            Workflow::ROLE_GM,
+            Workflow::ROLE_DM,
+            Workflow::ROLE_COO,
+            Workflow::ROLE_DIREKSI,
+        ], 'Role Finance tidak memiliki akses ke daftar pengajuan.')) {
+            return $denied;
+        }
+
         $role    = $this->currentRole();
         $userId  = $this->currentUser()['id'];
         $myStage = Workflow::stageForRole($role);
@@ -55,6 +67,18 @@ class SubmissionApi extends BaseApiController
 
     public function show(int $id): ResponseInterface
     {
+        if ($denied = $this->requireRoles([
+            Workflow::ROLE_ADMIN,
+            Workflow::ROLE_SALES,
+            Workflow::ROLE_SM,
+            Workflow::ROLE_GM,
+            Workflow::ROLE_DM,
+            Workflow::ROLE_COO,
+            Workflow::ROLE_DIREKSI,
+        ], 'Role Finance tidak memiliki akses ke detail pengajuan.')) {
+            return $denied;
+        }
+
         $sub = (new SubmissionModel())->find($id);
         if (! $sub) {
             return $this->jsonError('Data pengajuan tidak ditemukan.', 404);
@@ -95,7 +119,6 @@ class SubmissionApi extends BaseApiController
         if (preg_match('/^\d{4}-\d{2}-(\d{2})$/', $dueDateNote, $dm)) {
             $dueDateNote = 'Setiap Tanggal ' . (int) $dm[1];
         }
-        $price         = max(0, (int) ($in['price'] ?? 0));
         $salesNote     = trim((string) ($in['sales_note'] ?? ''));
 
         if ($unitId <= 0 || $buyerName === '' || $buyerPhone === '') {
@@ -111,11 +134,13 @@ class SubmissionApi extends BaseApiController
         $db->transBegin();
 
         // Lock unit row inside transaction to prevent double-booking race conditions
-        $unit = null;
         try {
             $unit = $db->query('SELECT * FROM `units` WHERE `id` = ? FOR UPDATE', [$unitId])->getRowArray();
-        } catch (\Throwable) {
-            $unit = $unitModel->find($unitId);
+        } catch (\Throwable $e) {
+            $db->transRollback();
+            log_message('error', 'Unit row lock failed in SubmissionApi::create: {msg}', ['msg' => $e->getMessage()]);
+
+            return $this->jsonError('Gagal mengunci data unit untuk pengajuan. Silakan coba lagi.', 500);
         }
         if (! $unit) {
             $db->transRollback();
@@ -134,8 +159,20 @@ class SubmissionApi extends BaseApiController
 
             return $this->jsonError('Unit ' . $unit['code'] . ' sedang tidak tersedia (status: ' . $unit['status'] . ').');
         }
+        $activeUnitSub = $db->table('submissions')
+            ->select('submission_code')
+            ->where('unit_id', $unitId)
+            ->whereIn('status', ['Pending', 'Revisi'])
+            ->get()
+            ->getRowArray();
+        if ($activeUnitSub) {
+            $db->transRollback();
 
-        // Enforce authoritative pricelist price for the selected payment method when configured
+            return $this->jsonError('Unit ' . $unit['code'] . ' sudah memiliki pengajuan aktif (' . $activeUnitSub['submission_code'] . ').');
+        }
+
+        // Enforce authoritative price from unit pricelist / base_price (never trust client price)
+        $price = 0;
         if (! empty($unit['prices_json'])) {
             $priceMap = json_decode((string) $unit['prices_json'], true);
             if (is_array($priceMap) && isset($priceMap[$paymentMethod]) && (int) $priceMap[$paymentMethod] > 0) {
@@ -143,7 +180,12 @@ class SubmissionApi extends BaseApiController
             }
         }
         if ($price <= 0) {
-            $price = (int) ($unit['base_price'] ?? 0);
+            $price = max(0, (int) ($unit['base_price'] ?? 0));
+        }
+        if ($price <= 0) {
+            $db->transRollback();
+
+            return $this->jsonError('Harga untuk unit ' . $unit['code'] . ' pada skema "' . $paymentMethod . '" belum tersedia di pricelist. Hubungi Admin.');
         }
 
         $prefix = 'PGJ-' . date('ym') . '-';
@@ -166,7 +208,6 @@ class SubmissionApi extends BaseApiController
             'periode_label'   => $periodeLabel !== '' ? $periodeLabel : self::indonesianMonthLabel(date('Y-m')),
             'due_date_note'   => $dueDateNote !== '' ? $dueDateNote : null,
             'price'           => $price,
-            'booking_fee'     => 0,
             'sales_note'      => $salesNote !== '' ? $salesNote : null,
             'current_stage'   => 1, // Tahap 1: SM
             'status'          => 'Pending',
@@ -218,24 +259,6 @@ class SubmissionApi extends BaseApiController
             return $this->jsonError('Hanya SM, GM, DM, COO, atau Direksi yang dapat memproses approval.', 403);
         }
 
-        $subModel = new SubmissionModel();
-        $sub      = $subModel->find($id);
-        if (! $sub) {
-            return $this->jsonError('Data pengajuan tidak ditemukan.', 404);
-        }
-
-        $subStatus = (string) ($sub['status'] ?? '');
-        if (! in_array($subStatus, ['Pending', 'Revisi'], true)) {
-            return $this->jsonError('Pengajuan ini sudah selesai diproses (status: ' . $subStatus . ').');
-        }
-
-        $currentStage = (int) $sub['current_stage'];
-        if ($currentStage !== $myStage) {
-            $needed = Workflow::stageLabel($currentStage);
-
-            return $this->jsonError('Pengajuan ini sedang menunggu persetujuan ' . $needed . '.', 403);
-        }
-
         $in       = $this->input();
         $decision = strtolower(trim((string) ($in['decision'] ?? '')));
         $note     = trim((string) ($in['note'] ?? ''));
@@ -256,13 +279,45 @@ class SubmissionApi extends BaseApiController
             return $this->jsonError('Catatan revisi wajib diisi oleh Direksi.');
         }
 
-        $user       = $this->currentUser();
-        $stageLabel = Workflow::stageLabel($currentStage);
-        $now        = date('Y-m-d H:i:s');
+        $subModel   = new SubmissionModel();
         $unitModel  = new UnitModel();
+        $user       = $this->currentUser();
+        $now        = date('Y-m-d H:i:s');
 
         $db = Database::connect();
         $db->transBegin();
+
+        // Lock submission row inside transaction to prevent double-approval race conditions
+        try {
+            $sub = $db->query('SELECT * FROM `submissions` WHERE `id` = ? FOR UPDATE', [$id])->getRowArray();
+        } catch (\Throwable $e) {
+            $db->transRollback();
+            log_message('error', 'Submission row lock failed in SubmissionApi::decide: {msg}', ['msg' => $e->getMessage()]);
+
+            return $this->jsonError('Gagal mengunci data pengajuan. Silakan coba lagi.', 500);
+        }
+        if (! $sub) {
+            $db->transRollback();
+
+            return $this->jsonError('Data pengajuan tidak ditemukan.', 404);
+        }
+
+        $subStatus = (string) ($sub['status'] ?? '');
+        if (! in_array($subStatus, ['Pending', 'Revisi'], true)) {
+            $db->transRollback();
+
+            return $this->jsonError('Pengajuan ini sudah selesai diproses (status: ' . $subStatus . ').');
+        }
+
+        $currentStage = (int) $sub['current_stage'];
+        if ($currentStage !== $myStage) {
+            $db->transRollback();
+            $needed = Workflow::stageLabel($currentStage);
+
+            return $this->jsonError('Pengajuan ini sedang menunggu persetujuan ' . $needed . '.', 403);
+        }
+
+        $stageLabel = Workflow::stageLabel($currentStage);
 
         if ($decision === 'revisi') {
             $updates = [
@@ -367,16 +422,22 @@ class SubmissionApi extends BaseApiController
                 $msg       = 'Pengajuan ' . $sub['submission_code'] . ' disetujui oleh ' . $stageLabel . ' dan diteruskan ke ' . $nextLabel . '.';
             } else {
                 // Tahap 5 (Direksi) = Final Approval
-                $subModel->update($id, [
+                $finalUpdate = [
                     'current_stage' => Workflow::FINAL_STAGE + 1,
                     'status'        => 'Approved',
                     'decided_at'    => $now,
-                ]);
+                ];
+                if ($this->hasCommissionSnapshotColumns($db)) {
+                    $snapRate                           = $this->commissionRatePct();
+                    $finalUpdate['commission_rate_pct'] = $snapRate;
+                    $finalUpdate['commission_amount']   = (int) round(((int) ($sub['price'] ?? 0)) * ($snapRate / 100));
+                }
+                $subModel->update($id, $finalUpdate);
                 $unitModel->update((int) $sub['unit_id'], ['status' => 'Terjual']);
 
                 // Automatically create linked sale_contracts record so Admin can track installments in Rekap Penjualan
                 if ($db->tableExists('sale_contracts')) {
-                    $existingContract = $db->table('sale_contracts')->where('submission_id', $id)->get()->getRowArray();
+                    $existingContract = $db->query('SELECT * FROM `sale_contracts` WHERE `submission_id` = ? FOR UPDATE', [$id])->getRowArray();
                     if (! $existingContract) {
                         $subYm   = ! empty($sub['submitted_at']) ? substr((string) $sub['submitted_at'], 0, 7) : date('Y-m');
                         $periode = ! empty($sub['periode_label']) ? (string) $sub['periode_label'] : self::indonesianMonthLabel($subYm);
@@ -499,23 +560,29 @@ class SubmissionApi extends BaseApiController
         if (preg_match('/^\d{4}-\d{2}-(\d{2})$/', $dueDateNote, $dm)) {
             $dueDateNote = 'Setiap Tanggal ' . (int) $dm[1];
         }
-        $price     = max(0, (int) ($in['price'] ?? $sub['price']));
         $salesNote = trim((string) ($in['sales_note'] ?? ''));
 
         if ($buyerName === '' || $buyerPhone === '') {
             return $this->jsonError('Nama pembeli dan nomor HP pembeli wajib diisi.');
         }
 
-        // Enforce authoritative pricelist price when configured for the unit + scheme
-        $unit = (new UnitModel())->find((int) $sub['unit_id']);
+        // Enforce authoritative pricelist / base_price (never trust arbitrary client price)
+        $unit  = (new UnitModel())->find((int) $sub['unit_id']);
+        $price = 0;
         if ($unit && ! empty($unit['prices_json'])) {
             $priceMap = json_decode((string) $unit['prices_json'], true);
             if (is_array($priceMap) && isset($priceMap[$paymentMethod]) && (int) $priceMap[$paymentMethod] > 0) {
                 $price = (int) $priceMap[$paymentMethod];
             }
         }
+        if ($price <= 0 && $unit) {
+            $price = max(0, (int) ($unit['base_price'] ?? 0));
+        }
         if ($price <= 0) {
-            $price = (int) ($sub['price'] ?? 0);
+            $price = max(0, (int) ($sub['price'] ?? 0));
+        }
+        if ($price <= 0) {
+            return $this->jsonError('Harga untuk skema "' . $paymentMethod . '" belum tersedia di pricelist. Hubungi Admin.');
         }
 
         $now = date('Y-m-d H:i:s');
@@ -591,9 +658,9 @@ class SubmissionApi extends BaseApiController
         $statusParam = trim((string) ($this->request->getGet('status') ?? 'all'));
         $searchParam = trim((string) ($this->request->getGet('q') ?? ''));
 
-        [$startYear, $endYear] = self::resolveYearRange($yearParam, 2026, 2026);
-        $months                = self::buildMonthColumns($startYear, $endYear);
         $allRows               = $this->buildRekapRows();
+        [$startYear, $endYear] = self::resolveYearRange($yearParam, $allRows);
+        $months                = self::buildMonthColumns($startYear, $endYear);
         $rows                  = self::filterRekapRows($allRows, $yearParam, $statusParam, $searchParam);
         $years                 = range(2026, 2036);
         $ratePct               = $this->commissionRatePct();
@@ -654,12 +721,6 @@ class SubmissionApi extends BaseApiController
             return $denied;
         }
 
-        $db       = Database::connect();
-        $contract = $db->table('sale_contracts')->where('id', $id)->get()->getRowArray();
-        if (! $contract) {
-            return $this->jsonError('Data kontrak penjualan tidak ditemukan.', 404);
-        }
-
         $in     = $this->input();
         $ym     = trim((string) ($in['ym'] ?? ''));
         $amount = max(0, (int) ($in['amount'] ?? 0));
@@ -669,15 +730,57 @@ class SubmissionApi extends BaseApiController
             return $this->jsonError('Format bulan tidak valid (gunakan YYYY-MM).');
         }
 
-        $now      = date('Y-m-d H:i:s');
-        $actor    = (string) (session()->get('user_username') ?? 'admin');
-        $existing = $db->table('payment_schedules')
-            ->where('contract_id', $id)
-            ->where('period_ym', $ym)
-            ->get()
-            ->getRowArray();
+        $db = Database::connect();
+        $db->transBegin();
+
+        try {
+            $contract = $db->query('SELECT * FROM `sale_contracts` WHERE `id` = ? FOR UPDATE', [$id])->getRowArray();
+        } catch (\Throwable $e) {
+            $db->transRollback();
+            log_message('error', 'Contract row lock failed in saveRekapPayment: {msg}', ['msg' => $e->getMessage()]);
+
+            return $this->jsonError('Gagal mengunci data kontrak penjualan. Silakan coba lagi.', 500);
+        }
+        if (! $contract) {
+            $db->transRollback();
+
+            return $this->jsonError('Data kontrak penjualan tidak ditemukan.', 404);
+        }
+
+        $now   = date('Y-m-d H:i:s');
+        $actor = (string) (session()->get('user_username') ?? 'admin');
+
+        try {
+            $existing = $db->query(
+                'SELECT * FROM `payment_schedules` WHERE `contract_id` = ? AND `period_ym` = ? FOR UPDATE',
+                [$id, $ym]
+            )->getRowArray();
+        } catch (\Throwable $e) {
+            $db->transRollback();
+            log_message('error', 'Schedule row lock failed in saveRekapPayment: {msg}', ['msg' => $e->getMessage()]);
+
+            return $this->jsonError('Gagal mengunci jadwal pembayaran. Silakan coba lagi.', 500);
+        }
 
         $oldAmount = $existing ? (int) $existing['amount_paid'] : 0;
+
+        // Prevent total paid from exceeding contract price
+        $contractPrice = (int) ($contract['price'] ?? 0);
+        if ($amount > 0 && $contractPrice > 0) {
+            $sumRow = $db->query(
+                'SELECT COALESCE(SUM(amount_paid), 0) AS total_other FROM `payment_schedules` WHERE `contract_id` = ? AND `period_ym` <> ?',
+                [$id, $ym]
+            )->getRowArray();
+            $otherPaid = (int) ($sumRow['total_other'] ?? 0);
+            if ($otherPaid + $amount > $contractPrice) {
+                $db->transRollback();
+                $maxAllowed = max(0, $contractPrice - $otherPaid);
+
+                return $this->jsonError(
+                    'Total pembayaran melebihi nilai kontrak (Rp ' . number_format($contractPrice, 0, ',', '.') . '). Maksimal untuk bulan ' . $ym . ' adalah Rp ' . number_format($maxAllowed, 0, ',', '.') . '.'
+                );
+            }
+        }
 
         if ($amount > 0) {
             if ($existing) {
@@ -737,6 +840,13 @@ class SubmissionApi extends BaseApiController
             }
         }
 
+        if ($db->transStatus() === false) {
+            $db->transRollback();
+
+            return $this->jsonError('Gagal menyimpan pembayaran. Silakan coba lagi.', 500);
+        }
+        $db->transCommit();
+
         ActivityLogger::log(
             'DATABASE',
             'Catat Cicilan',
@@ -767,7 +877,6 @@ class SubmissionApi extends BaseApiController
             ->findAll();
 
         $ratePct       = $this->commissionRatePct();
-        $rate          = $ratePct / 100;
         $totalDicair   = 0;
         $totalCair     = 0;
         $totalEstimasi = 0;
@@ -776,13 +885,15 @@ class SubmissionApi extends BaseApiController
 
         foreach ($rows as &$s) {
             $price      = (int) ($s['price'] ?? 0);
-            $komisi     = (int) round($price * $rate);
+            $resolved   = self::resolveCommission($s, $ratePct);
+            $komisi     = $resolved['amount'];
             $status     = (string) ($s['status'] ?? 'Pending');
             $isPaid     = (int) ($s['commission_paid'] ?? 0) === 1;
-            $s['komisi']          = $komisi;
-            $s['commission_paid'] = $isPaid ? 1 : 0;
-            $s['stage_short']     = Workflow::stageShort((int) ($s['current_stage'] ?? 1));
-            $s['stage_label']     = Workflow::stageLabel((int) ($s['current_stage'] ?? 1));
+            $s['komisi']              = $komisi;
+            $s['commission_rate_pct'] = $resolved['rate_pct'];
+            $s['commission_paid']     = $isPaid ? 1 : 0;
+            $s['stage_short']         = Workflow::stageShort((int) ($s['current_stage'] ?? 1));
+            $s['stage_label']         = Workflow::stageLabel((int) ($s['current_stage'] ?? 1));
 
             if ($status === 'Approved') {
                 $totalUnitOk++;
@@ -821,7 +932,6 @@ class SubmissionApi extends BaseApiController
         }
 
         $ratePct = $this->commissionRatePct();
-        $rate    = $ratePct / 100;
         $rows    = (new SubmissionModel())
             ->where('status', 'Approved')
             ->orderBy('id', 'DESC')
@@ -833,11 +943,12 @@ class SubmissionApi extends BaseApiController
         $countPaid   = 0;
 
         foreach ($rows as &$s) {
-            $price                = (int) ($s['price'] ?? 0);
-            $komisi               = (int) round($price * $rate);
-            $isPaid               = (int) ($s['commission_paid'] ?? 0) === 1;
-            $s['komisi']          = $komisi;
-            $s['commission_paid'] = $isPaid ? 1 : 0;
+            $resolved                 = self::resolveCommission($s, $ratePct);
+            $komisi                   = $resolved['amount'];
+            $isPaid                   = (int) ($s['commission_paid'] ?? 0) === 1;
+            $s['komisi']              = $komisi;
+            $s['commission_rate_pct'] = $resolved['rate_pct'];
+            $s['commission_paid']     = $isPaid ? 1 : 0;
 
             if ($isPaid) {
                 $totalPaid += $komisi;
@@ -870,35 +981,65 @@ class SubmissionApi extends BaseApiController
             return $denied;
         }
 
-        $subModel = new SubmissionModel();
-        $sub      = $subModel->find($id);
-        if (! $sub) {
-            return $this->jsonError('Data pengajuan tidak ditemukan.', 404);
-        }
-        if (($sub['status'] ?? '') !== 'Approved') {
-            return $this->jsonError('Komisi hanya dapat dicairkan untuk pengajuan yang sudah Disetujui Direksi.');
-        }
-        if ((int) ($sub['commission_paid'] ?? 0) === 1) {
-            return $this->jsonError('Komisi untuk pengajuan ini sudah dicairkan sebelumnya.');
-        }
-
         $in   = $this->input();
         $note = trim((string) ($in['note'] ?? ''));
         $now  = date('Y-m-d H:i:s');
         $user = $this->currentUser();
+        $db   = Database::connect();
+        $db->transBegin();
 
-        $subModel->update($id, [
-            'commission_paid'      => 1,
-            'commission_paid_at'   => $now,
-            'commission_paid_by'   => $user['username'] !== '' ? $user['username'] : 'finance',
-            'commission_paid_note' => $note !== '' ? $note : null,
-        ]);
+        try {
+            $sub = $db->query('SELECT * FROM `submissions` WHERE `id` = ? FOR UPDATE', [$id])->getRowArray();
+        } catch (\Throwable $e) {
+            $db->transRollback();
+            log_message('error', 'Submission row lock failed in disburseKomisi: {msg}', ['msg' => $e->getMessage()]);
 
-        $komisi = (int) round(((int) ($sub['price'] ?? 0)) * ($this->commissionRatePct() / 100));
+            return $this->jsonError('Gagal mengunci data komisi. Silakan coba lagi.', 500);
+        }
+        if (! $sub) {
+            $db->transRollback();
+
+            return $this->jsonError('Data pengajuan tidak ditemukan.', 404);
+        }
+        if (($sub['status'] ?? '') !== 'Approved') {
+            $db->transRollback();
+
+            return $this->jsonError('Komisi hanya dapat dicairkan untuk pengajuan yang sudah Disetujui Direksi.');
+        }
+        if ((int) ($sub['commission_paid'] ?? 0) === 1) {
+            $db->transRollback();
+
+            return $this->jsonError('Komisi untuk pengajuan ini sudah dicairkan sebelumnya.');
+        }
+
+        $activeRate = $this->commissionRatePct();
+        $resolved   = self::resolveCommission($sub, $activeRate);
+        $actor      = $user['username'] !== '' ? $user['username'] : 'finance';
+        $paidNote   = $note !== '' ? $note : null;
+
+        if ($this->hasCommissionSnapshotColumns($db)) {
+            $db->query(
+                "UPDATE `submissions` SET `commission_paid` = 1, `commission_paid_at` = ?, `commission_paid_by` = ?, `commission_paid_note` = ?, `commission_rate_pct` = COALESCE(`commission_rate_pct`, ?), `commission_amount` = COALESCE(`commission_amount`, ?), `updated_at` = ? WHERE `id` = ? AND `status` = 'Approved' AND `commission_paid` = 0",
+                [$now, $actor, $paidNote, $resolved['rate_pct'], $resolved['amount'], $now, $id]
+            );
+        } else {
+            $db->query(
+                "UPDATE `submissions` SET `commission_paid` = 1, `commission_paid_at` = ?, `commission_paid_by` = ?, `commission_paid_note` = ?, `updated_at` = ? WHERE `id` = ? AND `status` = 'Approved' AND `commission_paid` = 0",
+                [$now, $actor, $paidNote, $now, $id]
+            );
+        }
+        if ($db->affectedRows() !== 1 || $db->transStatus() === false) {
+            $db->transRollback();
+
+            return $this->jsonError('Komisi untuk pengajuan ini sudah dicairkan sebelumnya.');
+        }
+        $db->transCommit();
+
+        $komisi = $resolved['amount'];
         ActivityLogger::log(
             'KOMISI',
             'Cairkan Komisi',
-            "Finance mencairkan komisi {$sub['submission_code']} ({$sub['sales_name']}, unit {$sub['unit_code']}) sebesar Rp " . number_format($komisi, 0, ',', '.') . ($note !== '' ? " | {$note}" : '') . '.',
+            "Finance mencairkan komisi {$sub['submission_code']} ({$sub['sales_name']}, unit {$sub['unit_code']}) sebesar Rp " . number_format($komisi, 0, ',', '.') . " (tarif {$resolved['rate_pct']}%)" . ($note !== '' ? " | {$note}" : '') . '.',
             'INFO'
         );
 
@@ -961,6 +1102,47 @@ class SubmissionApi extends BaseApiController
         ]);
     }
 
+    private function hasCommissionSnapshotColumns($db): bool
+    {
+        return $db->fieldExists('commission_rate_pct', 'submissions')
+            && $db->fieldExists('commission_amount', 'submissions');
+    }
+
+    /**
+     * Resolves commission rate & amount consistently across Sales, Finance, Rekap, and Export.
+     * Approved rows with a stored snapshot always keep their snapshot values.
+     */
+    private static function resolveCommission(array $submission, float $activeRatePct): array
+    {
+        $status = (string) ($submission['status'] ?? 'Pending');
+        if (
+            $status === 'Approved'
+            && array_key_exists('commission_amount', $submission)
+            && $submission['commission_amount'] !== null
+            && $submission['commission_amount'] !== ''
+            && is_numeric($submission['commission_amount'])
+        ) {
+            $snapRate = (
+                array_key_exists('commission_rate_pct', $submission)
+                && $submission['commission_rate_pct'] !== null
+                && $submission['commission_rate_pct'] !== ''
+                && is_numeric($submission['commission_rate_pct'])
+            ) ? (float) $submission['commission_rate_pct'] : $activeRatePct;
+
+            return [
+                'rate_pct' => $snapRate,
+                'amount'   => (int) $submission['commission_amount'],
+            ];
+        }
+
+        $price = (int) ($submission['price'] ?? 0);
+
+        return [
+            'rate_pct' => $activeRatePct,
+            'amount'   => (int) round($price * ($activeRatePct / 100)),
+        ];
+    }
+
     private function commissionRatePct(): float
     {
         try {
@@ -1018,11 +1200,11 @@ class SubmissionApi extends BaseApiController
             $modeParam = 'matrix';
         }
 
-        [$startYear, $endYear] = self::resolveYearRange($yearParam, 2026, 2031);
-        $cashCols              = $modeParam === 'summary' ? [] : self::buildMonthColumns($startYear, $endYear);
         $combined              = self::filterRekapRows($this->buildRekapRows(), $yearParam, $statusParam, $searchParam);
+        [$startYear, $endYear] = self::resolveYearRange($yearParam, $combined);
+        $cashCols              = $modeParam === 'summary' ? [] : self::buildMonthColumns($startYear, $endYear);
 
-        $esc        = static fn ($v): string => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8');
+        $esc        = static fn ($v): string => self::excelEscape($v);
         $rangeLabel = strtolower($yearParam) === 'all' || $yearParam === ''
             ? 'Semua Tahun'
             : ($startYear === $endYear ? "Tahun {$startYear}" : "Periode {$startYear}–{$endYear}");
@@ -1143,6 +1325,18 @@ class SubmissionApi extends BaseApiController
 
     private function exportSubmissionsExcel(string $statusParam, string $searchParam): ResponseInterface
     {
+        if ($denied = $this->requireRoles([
+            Workflow::ROLE_ADMIN,
+            Workflow::ROLE_SALES,
+            Workflow::ROLE_SM,
+            Workflow::ROLE_GM,
+            Workflow::ROLE_DM,
+            Workflow::ROLE_COO,
+            Workflow::ROLE_DIREKSI,
+        ], 'Role Finance tidak memiliki akses untuk mengekspor data pengajuan.')) {
+            return $denied;
+        }
+
         $role    = $this->currentRole();
         $userId  = $this->currentUser()['id'];
         $myStage = Workflow::stageForRole($role);
@@ -1190,7 +1384,7 @@ class SubmissionApi extends BaseApiController
             return true;
         }));
 
-        $esc         = static fn ($v): string => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8');
+        $esc         = static fn ($v): string => self::excelEscape($v);
         $filterParts = ['Daftar Pengajuan'];
         if ($statusParam !== '' && strtolower($statusParam) !== 'all') {
             $filterParts[] = 'Status: ' . self::statusDisplayLabel($statusParam);
@@ -1280,7 +1474,13 @@ class SubmissionApi extends BaseApiController
         $rows         = [];
         $linkedSubIds = [];
         $db           = Database::connect();
-        $rate         = $this->commissionRatePct() / 100;
+        $ratePct      = $this->commissionRatePct();
+        $rate         = $ratePct / 100;
+        $liveRaw      = (new SubmissionModel())->orderBy('id', 'ASC')->findAll();
+        $subsById     = [];
+        foreach ($liveRaw as $sr) {
+            $subsById[(int) ($sr['id'] ?? 0)] = $sr;
+        }
 
         // 1. Normalized sale_contracts + payment_schedules (primary source)
         if ($db->tableExists('sale_contracts') && $db->tableExists('payment_schedules')) {
@@ -1292,8 +1492,11 @@ class SubmissionApi extends BaseApiController
             }
 
             foreach ($contracts as $c) {
+                $linkedSub = null;
                 if (! empty($c['submission_id'])) {
-                    $linkedSubIds[(int) $c['submission_id']] = true;
+                    $sid                = (int) $c['submission_id'];
+                    $linkedSubIds[$sid] = true;
+                    $linkedSub          = $subsById[$sid] ?? null;
                 }
                 $cid       = (int) $c['id'];
                 $price     = (int) ($c['price'] ?? 0);
@@ -1313,15 +1516,19 @@ class SubmissionApi extends BaseApiController
 
                 $remaining = max(0, $price - $totalPaid);
                 $pct       = $price > 0 ? min(100, (int) round(($totalPaid / $price) * 100)) : 0;
+                $commInfo  = $linkedSub !== null
+                    ? self::resolveCommission($linkedSub, $ratePct)
+                    : ['rate_pct' => $ratePct, 'amount' => (int) round($price * $rate)];
 
                 $rows[] = [
                     'id'              => $cid,
                     'source'          => 'contract',
-                    'submission_code' => '',
+                    'submission_code' => $linkedSub !== null ? (string) ($linkedSub['submission_code'] ?? '') : '',
                     'unit_code'       => (string) ($c['unit_code'] ?? ''),
                     'buyer_name'      => (string) ($c['buyer_name'] ?? ''),
                     'price'           => $price,
-                    'commission'      => (int) round($price * $rate),
+                    'commission'      => $commInfo['amount'],
+                    'commission_rate_pct' => $commInfo['rate_pct'],
                     'sales_name'      => (string) ($c['sales_name'] ?? ''),
                     'payment_method'  => (string) ($c['payment_label'] ?? ''),
                     'periode'         => (string) ($c['periode'] ?? ''),
@@ -1337,25 +1544,21 @@ class SubmissionApi extends BaseApiController
         }
 
         // 2. Live submissions not yet linked to sale_contracts
-        $liveRaw = (new SubmissionModel())->orderBy('id', 'ASC')->findAll();
         foreach ($liveRaw as $s) {
             if (isset($linkedSubIds[(int) ($s['id'] ?? 0)])) {
                 continue;
             }
             $subYm   = ! empty($s['submitted_at']) ? substr((string) $s['submitted_at'], 0, 7) : date('Y-m');
             $periode = ! empty($s['periode_label']) ? (string) $s['periode_label'] : self::indonesianMonthLabel($subYm);
-            $fee     = (int) ($s['booking_fee'] ?? 0);
             $price   = (int) ($s['price'] ?? 0);
             $status  = (string) ($s['status'] ?? 'Pending');
 
-            $cashIn = [];
-            $paid   = ($fee > 0 && $status !== 'Rejected') ? $fee : 0;
-            if ($paid > 0) {
-                $cashIn[$subYm] = $paid;
-            }
-            $remaining = max(0, $price - $paid);
-            $pct       = $price > 0 ? min(100, (int) round(($paid / $price) * 100)) : 0;
+            $cashIn    = [];
+            $paid      = 0;
+            $remaining = max(0, $price);
+            $pct       = 0;
             $rowStatus = ($status === 'Approved' && $remaining === 0 && $price > 0) ? 'Lunas' : $status;
+            $commInfo  = self::resolveCommission($s, $ratePct);
 
             $rows[] = [
                 'id'              => 0,
@@ -1364,7 +1567,8 @@ class SubmissionApi extends BaseApiController
                 'unit_code'       => (string) ($s['unit_code'] ?? ''),
                 'buyer_name'      => (string) ($s['buyer_name'] ?? ''),
                 'price'           => $price,
-                'commission'      => (int) round($price * $rate),
+                'commission'      => $commInfo['amount'],
+                'commission_rate_pct' => $commInfo['rate_pct'],
                 'sales_name'      => (string) ($s['sales_name'] ?? ''),
                 'payment_method'  => (string) ($s['payment_method'] ?? ''),
                 'periode'         => $periode,
@@ -1429,12 +1633,19 @@ class SubmissionApi extends BaseApiController
         }));
     }
 
-    private static function resolveYearRange(string $yearParam, int $defaultStart, int $defaultEnd): array
+    private static function excelEscape($value): string
+    {
+        $str = (string) $value;
+        if ($str !== '' && preg_match('/^[=+\-@\t\r]/', $str)) {
+            $str = "'" . $str;
+        }
+
+        return htmlspecialchars($str, ENT_QUOTES, 'UTF-8');
+    }
+
+    private static function resolveYearRange(string $yearParam, array $rows = []): array
     {
         $trimmed = trim($yearParam);
-        if (strtolower($trimmed) === 'all' || $trimmed === '') {
-            return [2026, 2031];
-        }
         if (is_numeric($trimmed)) {
             $y = (int) $trimmed;
             if ($y >= 2020 && $y <= 2100) {
@@ -1442,7 +1653,30 @@ class SubmissionApi extends BaseApiController
             }
         }
 
-        return [$defaultStart, $defaultEnd];
+        $minYear = null;
+        $maxYear = null;
+        foreach ($rows as $r) {
+            foreach (array_keys($r['cash_in'] ?? []) as $ym) {
+                if (preg_match('/^(20\d{2})-/', (string) $ym, $m)) {
+                    $y       = (int) $m[1];
+                    $minYear = $minYear === null ? $y : min($minYear, $y);
+                    $maxYear = $maxYear === null ? $y : max($maxYear, $y);
+                }
+            }
+            if (preg_match('/\b(20\d{2})\b/', (string) ($r['periode'] ?? ''), $m)) {
+                $y       = (int) $m[1];
+                $minYear = $minYear === null ? $y : min($minYear, $y);
+                $maxYear = $maxYear === null ? $y : max($maxYear, $y);
+            }
+        }
+
+        if ($minYear !== null && $maxYear !== null) {
+            return [$minYear, $maxYear];
+        }
+
+        $curYear = max(2026, (int) date('Y'));
+
+        return [2026, $curYear];
     }
 
     private static function buildMonthColumns(int $startYear, int $endYear): array
