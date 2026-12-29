@@ -35,7 +35,7 @@ $routes->group('', ['filter' => 'auth'], static function (RouteCollection $route
             if ($prefix === 'admin') {
                 $routes->get('users', 'Users::index');
             }
-            if ($prefix === 'sales' || $prefix === 'finance') {
+            if ($prefix === 'sales' || $prefix === 'finance' || $prefix === 'admin') {
                 $routes->get('komisi', 'Komisi::index');
             }
             if ($prefix !== 'sales') {

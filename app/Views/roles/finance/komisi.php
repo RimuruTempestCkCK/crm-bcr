@@ -1,11 +1,19 @@
 <?= $this->extend('layouts/main') ?>
 
 <?= $this->section('content') ?>
+<?php $isAdminView = session('user_role') === 'Admin'; ?>
 <div class="bcr-page-head">
   <div class="bcr-page-title">
-    <h1>Pencairan Komisi Sales</h1>
-    <p class="bcr-page-sub" id="fin-komisi-sub">Proses pencairan komisi untuk pengajuan yang sudah disetujui Direksi.</p>
+    <h1><?= $isAdminView ? 'Rekap Komisi' : 'Pencairan Komisi Sales' ?></h1>
+    <p class="bcr-page-sub" id="fin-komisi-sub"><?= $isAdminView ? 'Daftar komisi seluruh sales dan pengaturan persentase komisi.' : 'Proses pencairan komisi untuk pengajuan yang sudah disetujui Direksi.' ?></p>
   </div>
+  <?php if ($isAdminView): ?>
+    <div class="bcr-toolbar-actions">
+      <button type="button" class="btn btn--primary" id="rekap-commission-btn" onclick="BCR.openCommissionModal()">
+        Atur Komisi (<span id="rekap-commission-label">1,5%</span>)
+      </button>
+    </div>
+  <?php endif; ?>
 </div>
 
 <div class="grid bcr-dash-grid">
@@ -32,7 +40,7 @@
       </div>
     </div>
 
-    <div class="table-scroll" tabindex="0" role="region" aria-label="Tabel pencairan komisi sales">
+    <div class="table-scroll" tabindex="0" role="region" aria-label="Tabel komisi sales">
       <table class="table">
         <thead>
           <tr>
@@ -43,7 +51,7 @@
             <th scope="col" style="text-align:end">Harga</th>
             <th scope="col" style="text-align:end" id="fin-komisi-th">Komisi</th>
             <th scope="col">Status Cair</th>
-            <th scope="col" style="text-align:end">Aksi</th>
+            <th scope="col" style="text-align:end"><?= $isAdminView ? 'Keterangan' : 'Aksi' ?></th>
           </tr>
         </thead>
         <tbody id="fin-komisi-tbody">

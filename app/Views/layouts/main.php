@@ -17,7 +17,7 @@
       'dashboard'       => 'Dashboard',
       'pengajuan'       => 'Pengajuan & Approval',
       'stok-unit'       => 'Stok Rumah',
-      'komisi'          => $isFinance ? 'Pencairan Komisi' : 'Komisi Saya',
+      'komisi'          => $isAdmin ? 'Rekap Komisi' : ($isFinance ? 'Pencairan Komisi' : 'Komisi Saya'),
       'rekap-penjualan' => 'Rekap Penjualan',
       'users'           => 'Kelola User',
       'logs'            => 'Log Sistem',
@@ -71,7 +71,7 @@
             <div class="brand-name">Bumi Citra Regency</div>
           </div>
           <button type="button" class="hamburger" onclick="BCR.menu(false)" aria-label="Tutup navigasi">
-            <svg viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path d="M6 6l12 12M6 18 18 6" /></svg>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M6 18 18 6" /></svg>
           </button>
         </div>
 
@@ -93,7 +93,7 @@
           <?php endif; ?>
           <?php if ($isSales || $isFinance): ?>
             <a href="<?= base_url($rolePrefix . '/komisi') ?>" title="<?= $isFinance ? 'Pencairan Komisi' : 'Komisi Saya' ?>" class="nav-link<?= $active === 'komisi' ? ' is-active' : '' ?>"<?= $active === 'komisi' ? ' aria-current="page"' : '' ?>>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 12h.01M18 12h.01"/></svg>
               <span><?= $isFinance ? 'Pencairan Komisi' : 'Komisi Saya' ?></span>
             </a>
           <?php endif; ?>
@@ -109,6 +109,10 @@
             </a>
           <?php endif; ?>
           <?php if ($isAdmin): ?>
+            <a href="<?= base_url('admin/komisi') ?>" title="Rekap Komisi" class="nav-link<?= $active === 'komisi' ? ' is-active' : '' ?>"<?= $active === 'komisi' ? ' aria-current="page"' : '' ?>>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 12h.01M18 12h.01"/></svg>
+              <span>Rekap Komisi</span>
+            </a>
             <a href="<?= base_url('admin/users') ?>" title="Kelola User" class="nav-link<?= $active === 'users' ? ' is-active' : '' ?>"<?= $active === 'users' ? ' aria-current="page"' : '' ?>>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
               <span>Kelola User</span>
@@ -146,7 +150,7 @@
         <header class="d-topbar">
           <div class="crumbs">
             <button type="button" class="hamburger" id="bcr-menu-btn" onclick="BCR.menu(true)" aria-label="Buka navigasi" aria-controls="sidebar" aria-expanded="false">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
             </button>
             <button type="button" class="icon-btn bcr-collapse-btn" id="bcr-collapse-btn" onclick="BCR.toggleSidebar()" aria-label="Hide atau tampilkan sidebar" aria-controls="sidebar" aria-expanded="true" title="Hide / tampilkan sidebar">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="9" y1="4" x2="9" y2="20"/></svg>
@@ -156,10 +160,10 @@
 
           <div class="topbar-actions">
             <button type="button" class="icon-btn" onclick="BCR.toggleTheme()" aria-label="Ganti tema terang/gelap" title="Ganti tema">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
             </button>
             <a href="<?= base_url('logout') ?>" class="icon-btn bcr-logout-btn" title="Keluar" aria-label="Keluar">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
                 <polyline points="16 17 21 12 16 7"/>
                 <line x1="21" y1="12" x2="9" y2="12"/>

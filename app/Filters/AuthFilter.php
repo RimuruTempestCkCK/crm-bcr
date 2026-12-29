@@ -69,7 +69,7 @@ class AuthFilter implements FilterInterface
             $isAndre    = strtolower(trim((string) ($user['username'] ?? ''))) === 'andre';
             $rolePrefix = strtolower($canonicalRole); // admin | sales | sm | gm | dm | coo | direksi | finance
             $rolePages  = match ($canonicalRole) {
-                Workflow::ROLE_ADMIN   => ['dashboard', 'pengajuan', 'stok-unit', 'rekap-penjualan', 'users', 'ganti-password'],
+                Workflow::ROLE_ADMIN   => ['dashboard', 'pengajuan', 'stok-unit', 'rekap-penjualan', 'komisi', 'users', 'ganti-password'],
                 Workflow::ROLE_SALES   => ['dashboard', 'pengajuan', 'stok-unit', 'komisi', 'ganti-password'],
                 Workflow::ROLE_FINANCE => ['dashboard', 'komisi', 'rekap-penjualan', 'ganti-password'],
                 default                => ['dashboard', 'pengajuan', 'stok-unit', 'rekap-penjualan', 'ganti-password'],

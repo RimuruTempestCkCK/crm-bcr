@@ -2446,7 +2446,7 @@
       state.commissionRatePct = Number(data.rate_pct);
       closeModal();
       toast(data.message || 'Persentase komisi berhasil diperbarui.');
-      loadRekap();
+      refreshCurrentPage();
     } catch (err) {
       toast(err.message, true);
     }
@@ -3032,8 +3032,14 @@
         state.commissionRatePct = Number(data.rate_pct);
       }
       const rateLabel = fmtPct(state.commissionRatePct);
+      const lbl = document.getElementById('rekap-commission-label');
+      if (lbl) lbl.textContent = `${rateLabel}%`;
       const subEl = document.getElementById('fin-komisi-sub');
-      if (subEl) subEl.textContent = `Proses pencairan komisi (${rateLabel}%) untuk pengajuan yang sudah disetujui Direksi.`;
+      if (subEl) {
+        subEl.textContent = cfg.user.isAdmin
+          ? `Daftar komisi (${rateLabel}%) seluruh sales dan pengaturan persentase komisi.`
+          : `Proses pencairan komisi (${rateLabel}%) untuk pengajuan yang sudah disetujui Direksi.`;
+      }
       const thEl = document.getElementById('fin-komisi-th');
       if (thEl) thEl.textContent = `Komisi (${rateLabel}%)`;
 
@@ -3117,9 +3123,12 @@
         const badge = isPaid
           ? `<span class="badge success dot">Sudah Dicairkan</span>${r.commission_paid_at ? `<div class="bcr-field-hint">${esc(fmtDate(r.commission_paid_at))}</div>` : ''}`
           : `<span class="badge warning dot">Menunggu Pencairan</span>`;
+        const canDisburse = cfg.user.role === 'Finance';
         const aksi = isPaid
           ? `<span style="font-size:12px;color:var(--t-muted)">${esc(r.commission_paid_note || 'Selesai')}</span>`
-          : `<button type="button" class="btn btn--primary btn--sm" onclick="BCR.openDisburseModal(${r.id})">Cairkan</button>`;
+          : canDisburse
+            ? `<button type="button" class="btn btn--primary btn--sm" onclick="BCR.openDisburseModal(${r.id})">Cairkan</button>`
+            : `<span style="font-size:12px;color:var(--t-muted)">Menunggu Finance</span>`;
         return `
           <tr>
             <td class="cell-name">${esc(r.submission_code)}<div class="bcr-field-hint">${esc(fmtDate(r.decided_at || r.submitted_at))}</div></td>
@@ -3191,7 +3200,7 @@
     else if (page === 'pengajuan') loadSubmissions();
     else if (page === 'stok-unit') loadUnits();
     else if (page === 'komisi') {
-      if (cfg.user.role === 'Finance') loadFinKomisi();
+      if (cfg.user.role === 'Finance' || cfg.user.isAdmin) loadFinKomisi();
       else loadKomisi();
     }
     else if (page === 'rekap-penjualan') loadRekap();
