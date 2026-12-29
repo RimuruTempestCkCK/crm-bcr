@@ -16,6 +16,7 @@ class RekapPenjualan extends BaseController
             Workflow::ROLE_DM,
             Workflow::ROLE_COO,
             Workflow::ROLE_DIREKSI,
+            Workflow::ROLE_FINANCE,
         ])) {
             return $denied;
         }

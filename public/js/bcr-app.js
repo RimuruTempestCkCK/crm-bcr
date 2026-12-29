@@ -31,6 +31,9 @@
     komisiRows: [],
     komisiStatus: 'all',
     komisiPage: 1,
+    finKomisiRows: [],
+    finKomisiStatus: 'all',
+    finKomisiPage: 1,
     commissionRatePct: 1.5,
     revealedPw: {},
   };
@@ -322,10 +325,10 @@
       const myStage = cfg.user.approvalStage;
       const myRole = cfg.user.role || '';
       const isSales = Boolean(cfg.user.isSales);
-      const isAdmin = Boolean(cfg.user.isAdmin);
+      const isMonitor = Boolean(cfg.user.isAdmin) || myRole === 'Finance';
 
-      const firstLabel = isSales ? 'Pengajuan Saya' : isAdmin ? 'Total Pengajuan' : `Menunggu ${myRole}`;
-      const firstVal = (isSales || isAdmin) ? (k.submissions_total ?? 0) : (k.my_queue ?? 0);
+      const firstLabel = isSales ? 'Pengajuan Saya' : isMonitor ? 'Total Pengajuan' : `Menunggu ${myRole}`;
+      const firstVal = (isSales || isMonitor) ? (k.submissions_total ?? 0) : (k.my_queue ?? 0);
       const soldLabel = isSales ? 'Disetujui' : 'Terjual';
       const soldVal = isSales ? (k.submissions_approved ?? 0) : (k.sold_total ?? k.submissions_approved ?? 0);
 
@@ -2065,6 +2068,7 @@
               <option value="DM" ${u?.role === 'DM' ? 'selected' : ''}>Direktur Marketing (DM)</option>
               <option value="COO" ${u?.role === 'COO' ? 'selected' : ''}>Chief Operating Officer (COO)</option>
               <option value="Direksi" ${u?.role === 'Direksi' ? 'selected' : ''}>Direksi</option>
+              <option value="Finance" ${u?.role === 'Finance' ? 'selected' : ''}>Finance</option>
             </select>
           </div>
           <div class="field">
@@ -2914,10 +2918,10 @@
       const kpiEl = document.getElementById('komisi-kpis');
       if (kpiEl) {
         const stats = [
+          { label: 'Komisi Sudah Dicairkan', val: rp(s.total_dicairkan || 0) },
           { label: 'Komisi Bisa Dicairkan', val: rp(s.total_cair || 0) },
           { label: 'Estimasi Komisi', val: rp(s.total_estimasi || 0) },
           { label: 'Unit Disetujui', val: String(s.total_unit_ok || 0) },
-          { label: 'Total Nilai Jual', val: rp(s.total_nilai_ok || 0) },
         ];
         kpiEl.innerHTML = stats
           .map((c, i) => `<div class="bcr-stat-item${i === 0 ? ' is-primary' : ''}"><span>${esc(c.label)}</span><strong>${esc(c.val)}</strong></div>`)
@@ -2985,9 +2989,16 @@
     tbody.innerHTML = pg.rows
       .map((r) => {
         const isOk = r.status === 'Approved';
+        const isPaid = isOk && Number(r.commission_paid || 0) === 1;
         const isEst = r.status === 'Pending' || r.status === 'Revisi';
-        const komCls = isOk ? 'bcr-txt-done' : isEst ? 'bcr-txt-warn' : '';
-        const komSub = isOk ? 'Bisa dicairkan' : isEst ? 'Estimasi' : 'Tidak cair';
+        const komCls = isPaid ? 'bcr-txt-done' : isOk ? 'bcr-txt-ok' : isEst ? 'bcr-txt-warn' : '';
+        const komSub = isPaid
+          ? `Sudah dicairkan${r.commission_paid_at ? ' · ' + fmtDate(r.commission_paid_at) : ''}`
+          : isOk
+            ? 'Menunggu Finance'
+            : isEst
+              ? 'Estimasi'
+              : 'Tidak cair';
         return `
           <tr>
             <td class="cell-name">${esc(r.submission_code)}<div style="font-weight:400;font-size:12px;color:var(--t-muted)">${esc(fmtDate(r.submitted_at))}</div></td>
@@ -3012,12 +3023,178 @@
       </tr>`;
   }
 
+  // ------------------------------------------------------------------
+  // PENCAIRAN KOMISI SALES (ROLE: FINANCE)
+  // ------------------------------------------------------------------
+  async function loadFinKomisi() {
+    try {
+      const data = await api('/api/komisi/finance');
+      if (data.rate_pct !== undefined) {
+        state.commissionRatePct = Number(data.rate_pct);
+      }
+      const rateLabel = fmtPct(state.commissionRatePct);
+      const subEl = document.getElementById('fin-komisi-sub');
+      if (subEl) subEl.textContent = `Proses pencairan komisi (${rateLabel}%) untuk pengajuan yang sudah disetujui Direksi.`;
+      const thEl = document.getElementById('fin-komisi-th');
+      if (thEl) thEl.textContent = `Komisi (${rateLabel}%)`;
+
+      const s = data.summary || {};
+      const kpiEl = document.getElementById('fin-komisi-kpis');
+      if (kpiEl) {
+        const stats = [
+          { label: 'Menunggu Pencairan', val: rp(s.total_unpaid || 0) },
+          { label: 'Sudah Dicairkan', val: rp(s.total_paid || 0) },
+          { label: 'Unit Belum Cair', val: String(s.count_unpaid || 0) },
+          { label: 'Unit Sudah Cair', val: String(s.count_paid || 0) },
+        ];
+        kpiEl.innerHTML = stats
+          .map((c, i) => `<div class="bcr-stat-item${i === 0 ? ' is-primary' : ''}"><span>${esc(c.label)}</span><strong>${esc(c.val)}</strong></div>`)
+          .join('');
+      }
+      state.finKomisiRows = data.rows || [];
+      state.finKomisiPage = 1;
+      renderFinKomisi();
+    } catch (e) {
+      toast(e.message, true);
+    }
+  }
+
+  function onFinKomisiSearch() {
+    state.finKomisiPage = 1;
+    renderFinKomisi();
+  }
+
+  function setFinKomisiStatus(val) {
+    state.finKomisiStatus = val;
+    state.finKomisiPage = 1;
+    renderFinKomisi();
+  }
+
+  function resetFinKomisiFilter() {
+    state.finKomisiStatus = 'all';
+    state.finKomisiPage = 1;
+    const qEl = document.getElementById('fin-komisi-search');
+    const sEl = document.getElementById('fin-komisi-status');
+    if (qEl) qEl.value = '';
+    if (sEl) sEl.value = 'all';
+    renderFinKomisi();
+  }
+
+  function setFinKomisiPage(p) {
+    state.finKomisiPage = p;
+    renderFinKomisi();
+  }
+
+  function renderFinKomisi() {
+    const tbody = document.getElementById('fin-komisi-tbody');
+    const tfoot = document.getElementById('fin-komisi-tfoot');
+    if (!tbody || !tfoot) return;
+
+    const q = (document.getElementById('fin-komisi-search')?.value || '').trim().toLowerCase();
+    const list = (state.finKomisiRows || []).filter((r) => {
+      const isPaid = Number(r.commission_paid || 0) === 1;
+      if (state.finKomisiStatus === 'paid' && !isPaid) return false;
+      if (state.finKomisiStatus === 'unpaid' && isPaid) return false;
+      if (q) {
+        const hay = `${r.submission_code || ''} ${r.unit_code || ''} ${r.sales_name || ''} ${r.buyer_name || ''} ${r.payment_method || ''}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    const pg = paginate(list, state.finKomisiPage, PAGE_SIZE);
+    state.finKomisiPage = pg.page;
+    renderPagination('fin-komisi-pagination', pg, 'setFinKomisiPage');
+
+    if (pg.rows.length === 0) {
+      tbody.innerHTML = `<tr><td colspan="8" class="bcr-empty">Belum ada data komisi yang sesuai dengan filter.</td></tr>`;
+      tfoot.innerHTML = '';
+      return;
+    }
+
+    tbody.innerHTML = pg.rows
+      .map((r) => {
+        const isPaid = Number(r.commission_paid || 0) === 1;
+        const badge = isPaid
+          ? `<span class="badge success dot">Sudah Dicairkan</span>${r.commission_paid_at ? `<div class="bcr-field-hint">${esc(fmtDate(r.commission_paid_at))}</div>` : ''}`
+          : `<span class="badge warning dot">Menunggu Pencairan</span>`;
+        const aksi = isPaid
+          ? `<span style="font-size:12px;color:var(--t-muted)">${esc(r.commission_paid_note || 'Selesai')}</span>`
+          : `<button type="button" class="btn btn--primary btn--sm" onclick="BCR.openDisburseModal(${r.id})">Cairkan</button>`;
+        return `
+          <tr>
+            <td class="cell-name">${esc(r.submission_code)}<div class="bcr-field-hint">${esc(fmtDate(r.decided_at || r.submitted_at))}</div></td>
+            <td><strong>${esc(r.sales_name)}</strong></td>
+            <td><span class="bcr-mono">${esc(r.unit_code)}</span><div class="bcr-field-hint">${esc(r.buyer_name)}</div></td>
+            <td>${esc(r.payment_method || '-')}</td>
+            <td class="cell-price" style="text-align:end">${esc(rp(r.price))}</td>
+            <td class="cell-price bcr-txt-ok" style="text-align:end">${esc(rp(r.komisi))}</td>
+            <td>${badge}</td>
+            <td style="text-align:end">${aksi}</td>
+          </tr>`;
+      })
+      .join('');
+
+    const sumPrice = list.reduce((a, r) => a + Number(r.price || 0), 0);
+    const sumKomisi = list.reduce((a, r) => a + Number(r.komisi || 0), 0);
+    tfoot.innerHTML = `
+      <tr class="bcr-rekap-total">
+        <td colspan="4">Total (${list.length} unit)</td>
+        <td style="text-align:end">${esc(rp(sumPrice))}</td>
+        <td style="text-align:end">${esc(rp(sumKomisi))}</td>
+        <td colspan="2"></td>
+      </tr>`;
+  }
+
+  function openDisburseModal(id) {
+    const r = (state.finKomisiRows || []).find((x) => Number(x.id) === Number(id));
+    if (!r) return;
+    openModal(
+      `Cairkan Komisi ${r.submission_code}`,
+      `
+      <div class="bcr-info-grid">
+        <div class="bcr-info-item"><span>Sales</span><b>${esc(r.sales_name)}</b></div>
+        <div class="bcr-info-item"><span>Unit</span><b>${esc(r.unit_code)}</b></div>
+        <div class="bcr-info-item"><span>Nilai Jual</span><b>${esc(rp(r.price))}</b></div>
+        <div class="bcr-info-item"><span>Nominal Komisi (${esc(fmtPct(state.commissionRatePct))}%)</span><b class="bcr-txt-ok">${esc(rp(r.komisi))}</b></div>
+      </div>
+      <form id="disburse-form" onsubmit="BCR.submitDisburse(event, ${r.id})">
+        <div class="field">
+          <label class="field-label" for="disb_note">Catatan / No. Referensi Transfer (opsional)</label>
+          <input id="disb_note" name="note" class="input" placeholder="Contoh: TRF BCA 29/12/2026" />
+        </div>
+      </form>`,
+      `
+      <button type="button" class="btn btn--ghost" onclick="BCR.closeModal()">Batal</button>
+      <button type="submit" form="disburse-form" class="btn btn--primary">Konfirmasi Cairkan</button>`
+    );
+  }
+
+  async function submitDisburse(e, id) {
+    e.preventDefault();
+    const note = (e.target.note?.value || '').trim();
+    try {
+      const data = await api(`/api/komisi/${id}/disburse`, {
+        method: 'POST',
+        body: JSON.stringify({ note }),
+      });
+      closeModal();
+      toast(data.message || 'Komisi berhasil dicairkan.');
+      loadFinKomisi();
+    } catch (err) {
+      toast(err.message, true);
+    }
+  }
+
   function refreshCurrentPage() {
     const page = cfg.activePage;
     if (page === 'dashboard') loadDashboard();
     else if (page === 'pengajuan') loadSubmissions();
     else if (page === 'stok-unit') loadUnits();
-    else if (page === 'komisi') loadKomisi();
+    else if (page === 'komisi') {
+      if (cfg.user.role === 'Finance') loadFinKomisi();
+      else loadKomisi();
+    }
     else if (page === 'rekap-penjualan') loadRekap();
     else if (page === 'logs') loadLogs();
     else if (page === 'users') loadUsers();
@@ -3091,6 +3268,13 @@
     setKomisiStatus,
     resetKomisiFilter,
     setKomisiPage,
+    loadFinKomisi,
+    onFinKomisiSearch,
+    setFinKomisiStatus,
+    resetFinKomisiFilter,
+    setFinKomisiPage,
+    openDisburseModal,
+    submitDisburse,
     submitChangePassword,
   };
 

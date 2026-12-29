@@ -22,8 +22,8 @@ $routes->group('', ['filter' => 'auth'], static function (RouteCollection $route
     $routes->addRedirect('users', 'admin/users', 302);
     $routes->addRedirect('rekap-penjualan', 'admin/rekap-penjualan', 302);
 
-    // Role-prefixed routes: /admin/*, /sales/*, /sm/*, /gm/*, /dm/*, /coo/*, /direksi/*
-    foreach (['admin', 'sales', 'sm', 'gm', 'dm', 'coo', 'direksi'] as $prefix) {
+    // Role-prefixed routes: /admin/*, /sales/*, /sm/*, /gm/*, /dm/*, /coo/*, /direksi/*, /finance/*
+    foreach (['admin', 'sales', 'sm', 'gm', 'dm', 'coo', 'direksi', 'finance'] as $prefix) {
         $routes->group($prefix, static function (RouteCollection $routes) use ($prefix) {
             $routes->get('/', 'Dashboard::index');
             $routes->get('dashboard', 'Dashboard::index');
@@ -35,7 +35,7 @@ $routes->group('', ['filter' => 'auth'], static function (RouteCollection $route
             if ($prefix === 'admin') {
                 $routes->get('users', 'Users::index');
             }
-            if ($prefix === 'sales') {
+            if ($prefix === 'sales' || $prefix === 'finance') {
                 $routes->get('komisi', 'Komisi::index');
             }
             if ($prefix !== 'sales') {
@@ -56,6 +56,8 @@ $routes->group('', ['filter' => 'auth'], static function (RouteCollection $route
         $routes->post('submissions/rekap/(:num)/payment', 'Api\SubmissionApi::saveRekapPayment/$1');
         $routes->get('submissions/export', 'Api\SubmissionApi::exportExcel');
         $routes->get('komisi', 'Api\SubmissionApi::komisi');
+        $routes->get('komisi/finance', 'Api\SubmissionApi::komisiFinance');
+        $routes->post('komisi/(:num)/disburse', 'Api\SubmissionApi::disburseKomisi/$1');
         $routes->get('settings/commission', 'Api\SubmissionApi::getCommissionRate');
         $routes->post('settings/commission', 'Api\SubmissionApi::saveCommissionRate');
         $routes->get('submissions/(:num)', 'Api\SubmissionApi::show/$1');

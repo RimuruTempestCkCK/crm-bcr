@@ -32,5 +32,9 @@ class SubmissionModel extends Model
         'status',
         'submitted_at',
         'decided_at',
+        'commission_paid',
+        'commission_paid_at',
+        'commission_paid_by',
+        'commission_paid_note',
     ];
 }

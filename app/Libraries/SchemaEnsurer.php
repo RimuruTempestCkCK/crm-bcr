@@ -15,7 +15,7 @@ class SchemaEnsurer
             return;
         }
 
-        $flagFile = WRITEPATH . 'cache/schema_approval_v8.flag';
+        $flagFile = WRITEPATH . 'cache/schema_approval_v9.flag';
         if (! $force && is_file($flagFile)) {
             self::$checked = true;
 
@@ -134,6 +134,7 @@ class SchemaEnsurer
                 'dm'                  => Workflow::ROLE_DM,
                 'coo'                 => Workflow::ROLE_COO,
                 'direksi'             => Workflow::ROLE_DIREKSI,
+                'finance'             => Workflow::ROLE_FINANCE,
                 'sales'               => Workflow::ROLE_SALES,
                 default               => Workflow::normalizeRole($oldRole) ?: Workflow::ROLE_SALES,
             };
@@ -218,6 +219,18 @@ class SchemaEnsurer
             if (! $db->fieldExists('due_date_note', 'submissions')) {
                 $add['due_date_note'] = ['type' => 'VARCHAR', 'constraint' => 80, 'null' => true, 'after' => 'periode_label'];
             }
+            if (! $db->fieldExists('commission_paid', 'submissions')) {
+                $add['commission_paid'] = ['type' => 'TINYINT', 'constraint' => 1, 'unsigned' => true, 'default' => 0];
+            }
+            if (! $db->fieldExists('commission_paid_at', 'submissions')) {
+                $add['commission_paid_at'] = ['type' => 'DATETIME', 'null' => true];
+            }
+            if (! $db->fieldExists('commission_paid_by', 'submissions')) {
+                $add['commission_paid_by'] = ['type' => 'VARCHAR', 'constraint' => 60, 'null' => true];
+            }
+            if (! $db->fieldExists('commission_paid_note', 'submissions')) {
+                $add['commission_paid_note'] = ['type' => 'VARCHAR', 'constraint' => 255, 'null' => true];
+            }
             if ($add !== []) {
                 $forge->addColumn('submissions', $add);
             }
@@ -244,6 +257,10 @@ class SchemaEnsurer
             'status'          => ['type' => 'VARCHAR', 'constraint' => 20, 'default' => 'Pending'],
             'submitted_at'    => ['type' => 'DATETIME', 'null' => true],
             'decided_at'      => ['type' => 'DATETIME', 'null' => true],
+            'commission_paid' => ['type' => 'TINYINT', 'constraint' => 1, 'unsigned' => true, 'default' => 0],
+            'commission_paid_at' => ['type' => 'DATETIME', 'null' => true],
+            'commission_paid_by' => ['type' => 'VARCHAR', 'constraint' => 60, 'null' => true],
+            'commission_paid_note' => ['type' => 'VARCHAR', 'constraint' => 255, 'null' => true],
             'created_at'      => ['type' => 'DATETIME', 'null' => true],
             'updated_at'      => ['type' => 'DATETIME', 'null' => true],
         ]);
@@ -459,8 +476,9 @@ class SchemaEnsurer
         $now = date('Y-m-d H:i:s');
 
         $requiredUsers = [
-            ['name' => 'Awan',   'username' => 'awan',   'role' => Workflow::ROLE_COO,     'password' => 'admin123'],
-            ['name' => 'Rangga', 'username' => 'rangga', 'role' => Workflow::ROLE_DIREKSI, 'password' => 'admin123'],
+            ['name' => 'Awan',        'username' => 'awan',    'role' => Workflow::ROLE_COO,     'password' => 'admin123'],
+            ['name' => 'Rangga',      'username' => 'rangga',  'role' => Workflow::ROLE_DIREKSI, 'password' => 'admin123'],
+            ['name' => 'Tim Finance', 'username' => 'finance', 'role' => Workflow::ROLE_FINANCE, 'password' => 'admin123'],
         ];
         foreach ($requiredUsers as $u) {
             $exists = $db->table('users')->where('username', $u['username'])->get()->getRowArray();

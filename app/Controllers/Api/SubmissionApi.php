@@ -571,6 +571,7 @@ class SubmissionApi extends BaseApiController
             Workflow::ROLE_DM,
             Workflow::ROLE_COO,
             Workflow::ROLE_DIREKSI,
+            Workflow::ROLE_FINANCE,
         ], 'Role Sales tidak dapat melihat Rekap Data Penjualan.')) {
             return $denied;
         }
@@ -609,6 +610,7 @@ class SubmissionApi extends BaseApiController
             Workflow::ROLE_DM,
             Workflow::ROLE_COO,
             Workflow::ROLE_DIREKSI,
+            Workflow::ROLE_FINANCE,
         ], 'Role Sales tidak dapat melihat jadwal pembayaran.')) {
             return $denied;
         }
@@ -745,6 +747,7 @@ class SubmissionApi extends BaseApiController
 
         $ratePct       = $this->commissionRatePct();
         $rate          = $ratePct / 100;
+        $totalDicair   = 0;
         $totalCair     = 0;
         $totalEstimasi = 0;
         $totalUnitOk   = 0;
@@ -754,14 +757,20 @@ class SubmissionApi extends BaseApiController
             $price      = (int) ($s['price'] ?? 0);
             $komisi     = (int) round($price * $rate);
             $status     = (string) ($s['status'] ?? 'Pending');
-            $s['komisi']      = $komisi;
-            $s['stage_short'] = Workflow::stageShort((int) ($s['current_stage'] ?? 1));
-            $s['stage_label'] = Workflow::stageLabel((int) ($s['current_stage'] ?? 1));
+            $isPaid     = (int) ($s['commission_paid'] ?? 0) === 1;
+            $s['komisi']          = $komisi;
+            $s['commission_paid'] = $isPaid ? 1 : 0;
+            $s['stage_short']     = Workflow::stageShort((int) ($s['current_stage'] ?? 1));
+            $s['stage_label']     = Workflow::stageLabel((int) ($s['current_stage'] ?? 1));
 
             if ($status === 'Approved') {
-                $totalCair   += $komisi;
                 $totalUnitOk++;
                 $totalNilaiOk += $price;
+                if ($isPaid) {
+                    $totalDicair += $komisi;
+                } else {
+                    $totalCair += $komisi;
+                }
             } elseif (in_array($status, ['Pending', 'Revisi'], true)) {
                 $totalEstimasi += $komisi;
             }
@@ -771,12 +780,109 @@ class SubmissionApi extends BaseApiController
         return $this->jsonOk([
             'rate_pct' => $ratePct,
             'summary'  => [
+                'total_dicairkan' => $totalDicair,
                 'total_cair'      => $totalCair,
                 'total_estimasi'  => $totalEstimasi,
                 'total_unit_ok'   => $totalUnitOk,
                 'total_nilai_ok'  => $totalNilaiOk,
             ],
             'rows' => $rows,
+        ]);
+    }
+
+    /**
+     * Returns all Approved submissions for Finance to disburse Sales commissions.
+     */
+    public function komisiFinance(): ResponseInterface
+    {
+        if ($denied = $this->requireRoles([Workflow::ROLE_FINANCE, Workflow::ROLE_ADMIN], 'Hanya Finance dan Admin yang dapat melihat daftar pencairan komisi.')) {
+            return $denied;
+        }
+
+        $ratePct = $this->commissionRatePct();
+        $rate    = $ratePct / 100;
+        $rows    = (new SubmissionModel())
+            ->where('status', 'Approved')
+            ->orderBy('id', 'DESC')
+            ->findAll();
+
+        $totalUnpaid = 0;
+        $totalPaid   = 0;
+        $countUnpaid = 0;
+        $countPaid   = 0;
+
+        foreach ($rows as &$s) {
+            $price                = (int) ($s['price'] ?? 0);
+            $komisi               = (int) round($price * $rate);
+            $isPaid               = (int) ($s['commission_paid'] ?? 0) === 1;
+            $s['komisi']          = $komisi;
+            $s['commission_paid'] = $isPaid ? 1 : 0;
+
+            if ($isPaid) {
+                $totalPaid += $komisi;
+                $countPaid++;
+            } else {
+                $totalUnpaid += $komisi;
+                $countUnpaid++;
+            }
+        }
+        unset($s);
+
+        return $this->jsonOk([
+            'rate_pct' => $ratePct,
+            'summary'  => [
+                'total_unpaid' => $totalUnpaid,
+                'total_paid'   => $totalPaid,
+                'count_unpaid' => $countUnpaid,
+                'count_paid'   => $countPaid,
+            ],
+            'rows' => $rows,
+        ]);
+    }
+
+    /**
+     * Marks an Approved submission's commission as disbursed by Finance.
+     */
+    public function disburseKomisi(int $id): ResponseInterface
+    {
+        if ($denied = $this->requireRoles([Workflow::ROLE_FINANCE], 'Hanya role Finance yang dapat mencairkan komisi sales.')) {
+            return $denied;
+        }
+
+        $subModel = new SubmissionModel();
+        $sub      = $subModel->find($id);
+        if (! $sub) {
+            return $this->jsonError('Data pengajuan tidak ditemukan.', 404);
+        }
+        if (($sub['status'] ?? '') !== 'Approved') {
+            return $this->jsonError('Komisi hanya dapat dicairkan untuk pengajuan yang sudah Disetujui Direksi.');
+        }
+        if ((int) ($sub['commission_paid'] ?? 0) === 1) {
+            return $this->jsonError('Komisi untuk pengajuan ini sudah dicairkan sebelumnya.');
+        }
+
+        $in   = $this->input();
+        $note = trim((string) ($in['note'] ?? ''));
+        $now  = date('Y-m-d H:i:s');
+        $user = $this->currentUser();
+
+        $subModel->update($id, [
+            'commission_paid'      => 1,
+            'commission_paid_at'   => $now,
+            'commission_paid_by'   => $user['username'] !== '' ? $user['username'] : 'finance',
+            'commission_paid_note' => $note !== '' ? $note : null,
+        ]);
+
+        $komisi = (int) round(((int) ($sub['price'] ?? 0)) * ($this->commissionRatePct() / 100));
+        ActivityLogger::log(
+            'KOMISI',
+            'Cairkan Komisi',
+            "Finance mencairkan komisi {$sub['submission_code']} ({$sub['sales_name']}, unit {$sub['unit_code']}) sebesar Rp " . number_format($komisi, 0, ',', '.') . ($note !== '' ? " | {$note}" : '') . '.',
+            'INFO'
+        );
+
+        return $this->jsonOk([
+            'message' => 'Komisi ' . $sub['submission_code'] . ' (' . $sub['sales_name'] . ') berhasil dicairkan.',
         ]);
     }
 
@@ -880,6 +986,7 @@ class SubmissionApi extends BaseApiController
             Workflow::ROLE_DM,
             Workflow::ROLE_COO,
             Workflow::ROLE_DIREKSI,
+            Workflow::ROLE_FINANCE,
         ], 'Role Sales tidak dapat mengekspor Rekap Data Penjualan.')) {
             return $denied;
         }

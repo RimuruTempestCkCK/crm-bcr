@@ -67,11 +67,12 @@ class AuthFilter implements FilterInterface
 
         if (! $isApiPath) {
             $isAndre    = strtolower(trim((string) ($user['username'] ?? ''))) === 'andre';
-            $rolePrefix = strtolower($canonicalRole); // admin | sales | sm | gm | dm | coo | direksi
+            $rolePrefix = strtolower($canonicalRole); // admin | sales | sm | gm | dm | coo | direksi | finance
             $rolePages  = match ($canonicalRole) {
-                Workflow::ROLE_ADMIN => ['dashboard', 'pengajuan', 'stok-unit', 'rekap-penjualan', 'users', 'ganti-password'],
-                Workflow::ROLE_SALES => ['dashboard', 'pengajuan', 'stok-unit', 'komisi', 'ganti-password'],
-                default              => ['dashboard', 'pengajuan', 'stok-unit', 'rekap-penjualan', 'ganti-password'],
+                Workflow::ROLE_ADMIN   => ['dashboard', 'pengajuan', 'stok-unit', 'rekap-penjualan', 'users', 'ganti-password'],
+                Workflow::ROLE_SALES   => ['dashboard', 'pengajuan', 'stok-unit', 'komisi', 'ganti-password'],
+                Workflow::ROLE_FINANCE => ['dashboard', 'komisi', 'rekap-penjualan', 'ganti-password'],
+                default                => ['dashboard', 'pengajuan', 'stok-unit', 'rekap-penjualan', 'ganti-password'],
             };
             if ($isAndre) {
                 $rolePages[] = 'logs';
@@ -79,7 +80,7 @@ class AuthFilter implements FilterInterface
 
             $segments     = $path === '' ? [] : explode('/', $path);
             $firstSegment = $segments[0] ?? '';
-            $allPrefixes  = ['admin', 'sales', 'sm', 'gm', 'dm', 'coo', 'direksi'];
+            $allPrefixes  = ['admin', 'sales', 'sm', 'gm', 'dm', 'coo', 'direksi', 'finance'];
 
             // Redirect unprefixed paths (/, /dashboard, /pengajuan, etc.) to /{role}/{page}
             if ($firstSegment === '' || in_array($firstSegment, $rolePages, true)) {

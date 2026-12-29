@@ -37,6 +37,7 @@ abstract class BaseController extends Controller
             Workflow::ROLE_DM      => 'dm',
             Workflow::ROLE_COO     => 'coo',
             Workflow::ROLE_DIREKSI => 'direksi',
+            Workflow::ROLE_FINANCE => 'finance',
             default                => 'sales',
         };
     }

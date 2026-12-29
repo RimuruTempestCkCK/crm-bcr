@@ -10,10 +10,10 @@
 
 <div class="grid bcr-dash-grid">
   <section class="bcr-stat-strip col-12" id="komisi-kpis" aria-label="Ringkasan komisi">
-    <div class="bcr-stat-item is-primary"><span>Komisi Bisa Dicairkan</span><strong>-</strong></div>
+    <div class="bcr-stat-item is-primary"><span>Komisi Sudah Dicairkan</span><strong>-</strong></div>
+    <div class="bcr-stat-item"><span>Komisi Bisa Dicairkan</span><strong>-</strong></div>
     <div class="bcr-stat-item"><span>Estimasi Komisi</span><strong>-</strong></div>
     <div class="bcr-stat-item"><span>Unit Disetujui</span><strong>-</strong></div>
-    <div class="bcr-stat-item"><span>Total Nilai Jual</span><strong>-</strong></div>
   </section>
 
   <section class="col-12 card">

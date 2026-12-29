@@ -31,6 +31,7 @@
           <option value="DM">Direktur Marketing (DM)</option>
           <option value="COO">Chief Operating Officer (COO)</option>
           <option value="Direksi">Direksi</option>
+          <option value="Finance">Finance</option>
         </select>
         <button type="button" class="btn btn--ghost" onclick="BCR.resetUserFilter()">Reset</button>
       </div>

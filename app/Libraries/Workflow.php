@@ -16,6 +16,7 @@ class Workflow
     public const ROLE_DM      = 'DM';
     public const ROLE_COO     = 'COO';
     public const ROLE_DIREKSI = 'Direksi';
+    public const ROLE_FINANCE = 'Finance';
 
     public const ALL_ROLES = [
         self::ROLE_SALES,
@@ -25,6 +26,7 @@ class Workflow
         self::ROLE_DM,
         self::ROLE_COO,
         self::ROLE_DIREKSI,
+        self::ROLE_FINANCE,
     ];
 
     public const ROLE_LABELS = [
@@ -35,6 +37,7 @@ class Workflow
         self::ROLE_DM      => 'Direktur Marketing (DM)',
         self::ROLE_COO     => 'Chief Operating Officer (COO)',
         self::ROLE_DIREKSI => 'Direksi',
+        self::ROLE_FINANCE => 'Finance',
     ];
 
     public const ROLE_SHORT_LABELS = [
@@ -45,6 +48,7 @@ class Workflow
         self::ROLE_DM      => 'DM',
         self::ROLE_COO     => 'COO',
         self::ROLE_DIREKSI => 'Direksi',
+        self::ROLE_FINANCE => 'Finance',
     ];
 
     /**
@@ -70,6 +74,7 @@ class Workflow
             'dm', 'direktur marketing'                  => self::ROLE_DM,
             'coo', 'chief operating officer'            => self::ROLE_COO,
             'direksi', 'director', 'dirut', 'direktur'  => self::ROLE_DIREKSI,
+            'finance', 'keuangan'                       => self::ROLE_FINANCE,
             default                                     => '',
         };
     }

@@ -8,6 +8,7 @@
   $active    = (string) ($active ?? 'dashboard');
   $isAdmin    = $uRole === Workflow::ROLE_ADMIN;
   $isSales    = $uRole === Workflow::ROLE_SALES;
+  $isFinance  = $uRole === Workflow::ROLE_FINANCE;
   $isAndre    = strtolower(trim($uUsername)) === 'andre';
   $myStage    = Workflow::stageForRole($uRole);
   $rolePrefix = strtolower($uRole ?: 'sales');
@@ -16,7 +17,7 @@
       'dashboard'       => 'Dashboard',
       'pengajuan'       => 'Pengajuan & Approval',
       'stok-unit'       => 'Stok Rumah',
-      'komisi'          => 'Komisi Saya',
+      'komisi'          => $isFinance ? 'Pencairan Komisi' : 'Komisi Saya',
       'rekap-penjualan' => 'Rekap Penjualan',
       'users'           => 'Kelola User',
       'logs'            => 'Log Sistem',
@@ -80,6 +81,7 @@
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/></svg>
             <span>Dashboard</span>
           </a>
+          <?php if (! $isFinance): ?>
           <a href="<?= base_url($rolePrefix . '/pengajuan') ?>" title="Pengajuan & Approval" class="nav-link<?= $active === 'pengajuan' ? ' is-active' : '' ?>"<?= $active === 'pengajuan' ? ' aria-current="page"' : '' ?>>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
             <span>Pengajuan &amp; Approval</span>
@@ -88,10 +90,11 @@
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 9.5 12 3l9 6.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1V9.5z"/></svg>
             <span>Stok Rumah</span>
           </a>
-          <?php if ($isSales): ?>
-            <a href="<?= base_url('sales/komisi') ?>" title="Komisi Saya" class="nav-link<?= $active === 'komisi' ? ' is-active' : '' ?>"<?= $active === 'komisi' ? ' aria-current="page"' : '' ?>>
+          <?php endif; ?>
+          <?php if ($isSales || $isFinance): ?>
+            <a href="<?= base_url($rolePrefix . '/komisi') ?>" title="<?= $isFinance ? 'Pencairan Komisi' : 'Komisi Saya' ?>" class="nav-link<?= $active === 'komisi' ? ' is-active' : '' ?>"<?= $active === 'komisi' ? ' aria-current="page"' : '' ?>>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
-              <span>Komisi Saya</span>
+              <span><?= $isFinance ? 'Pencairan Komisi' : 'Komisi Saya' ?></span>
             </a>
           <?php endif; ?>
         </nav>
