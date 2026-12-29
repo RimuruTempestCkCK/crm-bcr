@@ -860,6 +860,42 @@
     return m ? Number(m.booking_fee || 0) : 10000000;
   }
 
+  function getSchemeTermsLabel(pmName) {
+    const m = getSchemeMeta(pmName);
+    if (!m || !m.notes) return '';
+    return String(m.notes).replace(/\s*\(Kuota\s+\d+\s+unit\)\s*$/i, '').trim();
+  }
+
+  function getSchemeQuotaInfo(pmName) {
+    const m = getSchemeMeta(pmName);
+    if (!m || m.quota_units === null || m.quota_units === undefined || Number(m.quota_units) <= 0) {
+      return { quota: null, used: 0, remaining: null, isFull: false };
+    }
+    const quota = Number(m.quota_units);
+    const used = Number(m.used_units || 0);
+    const remaining = m.remaining_quota !== null && m.remaining_quota !== undefined
+      ? Math.max(0, Number(m.remaining_quota))
+      : Math.max(0, quota - used);
+    return { quota, used, remaining, isFull: remaining <= 0 };
+  }
+
+  function formatSchemeHint(pmName, adminOnlySuffix = false) {
+    const terms = getSchemeTermsLabel(pmName);
+    const q = getSchemeQuotaInfo(pmName);
+    const parts = [];
+    if (terms) parts.push(terms);
+    if (q.quota !== null) {
+      parts.push(q.isFull ? `Kuota penuh (0/${q.quota} unit)` : `Sisa kuota ${q.remaining}/${q.quota} unit`);
+    }
+    if (parts.length === 0) {
+      return adminOnlySuffix
+        ? 'Otomatis sesuai Cara Bayar (hanya dapat diubah oleh Admin).'
+        : 'Otomatis sesuai master Cara Bayar.';
+    }
+    const base = parts.join(' · ');
+    return adminOnlySuffix ? `${base} (hanya dapat diubah oleh Admin).` : `${base}.`;
+  }
+
   function calcCommissionPreview(price, roleFilter = 'Sales') {
     const p = Number(price || 0);
     const rules = (state.commissionRules || []).filter((r) => Number(r.is_active ?? 1) === 1 && (!roleFilter || r.recipient_role === roleFilter));
@@ -885,7 +921,14 @@
     const list = validSchemes.length > 0 ? validSchemes : PAYMENT_METHODS;
     const sel = list.includes(selectedPm) ? selectedPm : '';
     return `<option value="" ${sel ? '' : 'selected'} disabled>-- Pilih Skema Pembayaran --</option>` +
-      list.map((pm) => `<option value="${esc(pm)}" ${pm === sel ? 'selected' : ''}>${esc(pm)}</option>`).join('');
+      list.map((pm) => {
+        const q = getSchemeQuotaInfo(pm);
+        const isLockedFull = q.isFull && pm !== sel;
+        const suffix = q.quota !== null
+          ? (isLockedFull ? ' (Kuota penuh)' : ` (Sisa ${q.remaining}/${q.quota})`)
+          : '';
+        return `<option value="${esc(pm)}" ${pm === sel ? 'selected' : ''} ${isLockedFull ? 'disabled' : ''}>${esc(pm)}${esc(suffix)}</option>`;
+      }).join('');
   }
 
   async function openNewSubmission(preselectUnitId = null, preselectPaymentMethod = '') {
@@ -1025,14 +1068,13 @@
     }
     const priceMap = unit && unit.prices && typeof unit.prices === 'object' ? unit.prices : {};
     const exactPrice = Number(priceMap[pm] || 0) > 0 ? Number(priceMap[pm]) : Number(unit?.base_price || 0);
-    const scheme = getSchemeMeta(pm);
     const bf = getSchemeBookingFee(pm);
 
     priceInput.value = exactPrice;
     priceInput.readOnly = true;
     if (hintEl) hintEl.textContent = `Otomatis sesuai pricelist ${pm}: ${rp(exactPrice)}`;
     if (bfEl) bfEl.value = rp(bf);
-    if (bfHint) bfHint.textContent = scheme && scheme.notes ? `${scheme.notes} (hanya dapat diubah oleh Admin).` : 'Otomatis sesuai Cara Bayar (hanya dapat diubah oleh Admin).';
+    if (bfHint) bfHint.textContent = formatSchemeHint(pm, true);
     const preview = calcCommissionPreview(exactPrice, 'Sales');
     if (komEl) komEl.value = exactPrice > 0 ? rp(preview.total) : '-';
     if (komHint) komHint.textContent = exactPrice > 0 ? preview.label : 'Otomatis sesuai SOP Komisi Sales.';
@@ -1070,12 +1112,11 @@
       const logs = s.approvals || [];
 
       if (s.can_revisi || s.can_resubmit) {
-        const loaders = [];
+        const loaders = [
+          api('/api/payment-schemes').then((p) => { state.paymentSchemes = p.schemes || []; }).catch(() => {}),
+        ];
         if (!state.units || state.units.length === 0) {
           loaders.push(api('/api/units').then((u) => { state.units = u.units || []; }).catch(() => {}));
-        }
-        if (!state.paymentSchemes || state.paymentSchemes.length === 0) {
-          loaders.push(api('/api/payment-schemes').then((p) => { state.paymentSchemes = p.schemes || []; }).catch(() => {}));
         }
         if (!state.commissionRules || state.commissionRules.length === 0) {
           loaders.push(api('/api/settings/commission').then((c) => {
@@ -1317,7 +1358,6 @@
     }
     const priceMap = unit && unit.prices && typeof unit.prices === 'object' ? unit.prices : {};
     const exactPrice = Number(priceMap[pm] || 0) > 0 ? Number(priceMap[pm]) : Number(unit?.base_price || 0);
-    const scheme = getSchemeMeta(pm);
     const origPm = String(pmSel.dataset.origPm || '').trim();
     const hasOrigBf = pmSel.dataset.origBf !== undefined && pmSel.dataset.origBf !== '';
     const masterBf = getSchemeBookingFee(pm);
@@ -1330,9 +1370,7 @@
     if (bfHint) {
       bfHint.textContent = isSamePm && hasOrigBf && bf !== masterBf
         ? 'Sesuai Booking Fee aktual pengajuan (diatur oleh Admin).'
-        : scheme && scheme.notes
-          ? `${scheme.notes}.`
-          : 'Otomatis sesuai master Cara Bayar.';
+        : formatSchemeHint(pm, false);
     }
     const preview = calcCommissionPreview(exactPrice, null);
     if (komEl) komEl.value = exactPrice > 0 ? rp(preview.total) : '-';
@@ -1370,7 +1408,6 @@
     }
     const priceMap = unit && unit.prices && typeof unit.prices === 'object' ? unit.prices : {};
     const exactPrice = Number(priceMap[pm] || 0) > 0 ? Number(priceMap[pm]) : Number(unit?.base_price || 0);
-    const scheme = getSchemeMeta(pm);
     const origPm = String(pmSel.dataset.origPm || '').trim();
     const hasOrigBf = pmSel.dataset.origBf !== undefined && pmSel.dataset.origBf !== '';
     const masterBf = getSchemeBookingFee(pm);
@@ -1383,9 +1420,7 @@
     if (bfHint) {
       bfHint.textContent = isSamePm && hasOrigBf && bf !== masterBf
         ? 'Sesuai Booking Fee pengajuan saat ini (hanya dapat diubah oleh Admin).'
-        : scheme && scheme.notes
-          ? `${scheme.notes} (hanya dapat diubah oleh Admin).`
-          : 'Otomatis sesuai Cara Bayar (hanya dapat diubah oleh Admin).';
+        : formatSchemeHint(pm, true);
     }
     const preview = calcCommissionPreview(exactPrice, 'Sales');
     if (komEl) komEl.value = exactPrice > 0 ? rp(preview.total) : '-';
@@ -1602,26 +1637,34 @@
       const data = await api('/api/payment-schemes');
       state.paymentSchemes = data.schemes || [];
       const rowsHtml = state.paymentSchemes
-        .map(
-          (s) => `
+        .map((s) => {
+          const terms = getSchemeTermsLabel(s.name);
+          const q = getSchemeQuotaInfo(s.name);
+          const quotaHtml = q.quota !== null
+            ? (q.isFull
+              ? `<span class="badge danger">Penuh (0/${q.quota})</span>`
+              : `<span class="badge info">${q.remaining}/${q.quota}</span>`)
+            : '<span style="color:var(--t-muted)">-</span>';
+          return `
           <tr>
-            <td><strong>${esc(s.name)}</strong><div class="bcr-field-hint">${esc(s.notes || '-')}</div></td>
+            <td><strong>${esc(s.name)}</strong><div class="bcr-field-hint">${esc(terms || '-')}</div></td>
+            <td style="text-align:center;white-space:nowrap">${quotaHtml}</td>
             <td style="text-align:end;width:190px">
               <input type="number" min="0" step="100000" class="input bcr-bf-scheme-input" data-id="${s.id}" aria-label="Booking Fee ${esc(s.name)}" value="${Number(s.booking_fee || 0)}" required />
             </td>
-          </tr>`
-        )
+          </tr>`;
+        })
         .join('');
 
       openModal(
         'Atur Booking Fee per Cara Bayar',
         `
         <form id="bf-schemes-form" onsubmit="BCR.submitBookingFees(event)">
-          <div class="bcr-field-hint" style="margin-bottom:10px">Nominal Booking Fee otomatis diterapkan saat Sales memilih skema Cara Bayar. Hanya Admin yang dapat mengubahnya.</div>
+          <div class="bcr-field-hint" style="margin-bottom:10px">Nominal Booking Fee otomatis diterapkan saat Sales memilih skema Cara Bayar. Kuota mengikuti sheet CARA BAYAR dan dihitung live dari pengajuan aktif/disetujui.</div>
           <div class="table-scroll" style="max-height:360px;overflow-y:auto">
             <table class="table">
-              <thead><tr><th>Cara Bayar &amp; Ketentuan</th><th style="text-align:end">Booking Fee (Rp)</th></tr></thead>
-              <tbody>${rowsHtml || '<tr><td colspan="2" class="bcr-empty">Belum ada data Cara Bayar.</td></tr>'}</tbody>
+              <thead><tr><th>Cara Bayar &amp; Ketentuan</th><th style="text-align:center">Kuota</th><th style="text-align:end">Booking Fee (Rp)</th></tr></thead>
+              <tbody>${rowsHtml || '<tr><td colspan="3" class="bcr-empty">Belum ada data Cara Bayar.</td></tr>'}</tbody>
             </table>
           </div>
         </form>`,
@@ -2095,19 +2138,45 @@
 
     const canPickPrice = Boolean(cfg.user.isSales && isAvail);
     const priceEntries = u.prices && typeof u.prices === 'object' ? Object.entries(u.prices).filter(([, v]) => Number(v) > 0) : [];
+    const availableSchemeCount = priceEntries.filter(([k]) => !getSchemeQuotaInfo(k).isFull).length;
+    const schemeCountLabel = availableSchemeCount === priceEntries.length
+      ? `${priceEntries.length} skema tersedia`
+      : `${availableSchemeCount}/${priceEntries.length} skema tersedia`;
     const pricelistHtml = priceEntries.length > 0
-      ? `<div style="margin-top:12px">
-          <div style="font-weight:600;font-size:12.5px;margin-bottom:6px">Daftar Harga Pricelist${canPickPrice ? ' (klik untuk pilih skema)' : ''}</div>
-          <div class="table-scroll" style="max-height:220px;overflow-y:auto">
-            <table class="table" style="font-size:12px">
-              <thead><tr><th>Skema Pembayaran</th><th style="text-align:end">Booking Fee</th><th style="text-align:end">Harga</th>${canPickPrice ? '<th style="text-align:end">Aksi</th>' : ''}</tr></thead>
-              <tbody>${priceEntries.map(([k, v]) => `
-                <tr${canPickPrice ? ` class="bcr-clickable-row" data-unit-id="${u.id}" data-pm="${esc(k)}" onclick="BCR.openNewSubmission(Number(this.dataset.unitId), this.dataset.pm)"` : ''}>
-                  <td>${esc(k)}</td>
-                  <td style="text-align:end;color:var(--t-muted)">${esc(rp(getSchemeBookingFee(k)))}</td>
-                  <td style="text-align:end;font-weight:600">${esc(rp(v))}</td>
-                  ${canPickPrice ? `<td style="text-align:end"><button type="button" class="btn btn--primary btn--sm" data-unit-id="${u.id}" data-pm="${esc(k)}" onclick="event.stopPropagation();BCR.openNewSubmission(Number(this.dataset.unitId), this.dataset.pm)">Pilih</button></td>` : ''}
-                </tr>`).join('')}</tbody>
+      ? `<div style="margin-top:4px">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px">
+            <div style="font-weight:600;font-size:12.5px">Daftar Harga Pricelist${canPickPrice ? ' (klik untuk pilih skema)' : ''}</div>
+            <span style="font-size:11.5px;color:var(--t-muted)">${esc(schemeCountLabel)}</span>
+          </div>
+          <div class="table-scroll" style="border:1px solid var(--border);border-radius:10px">
+            <table class="table" style="font-size:12px;margin:0">
+              <thead>
+                <tr>
+                  <th>Skema Pembayaran</th>
+                  <th style="text-align:center">Kuota</th>
+                  <th style="text-align:end">Booking Fee</th>
+                  <th style="text-align:end">Harga</th>
+                  ${canPickPrice ? '<th style="text-align:end">Aksi</th>' : ''}
+                </tr>
+              </thead>
+              <tbody>${priceEntries.map(([k, v]) => {
+                const terms = getSchemeTermsLabel(k);
+                const q = getSchemeQuotaInfo(k);
+                const quotaHtml = q.quota !== null
+                  ? (q.isFull
+                    ? `<span class="badge danger">Penuh (0/${q.quota})</span>`
+                    : `<span class="badge info">${q.remaining}/${q.quota}</span>`)
+                  : '<span style="color:var(--t-muted)">-</span>';
+                const rowPickable = canPickPrice && !q.isFull;
+                return `
+                <tr${rowPickable ? ` class="bcr-clickable-row" data-unit-id="${u.id}" data-pm="${esc(k)}" onclick="BCR.openNewSubmission(Number(this.dataset.unitId), this.dataset.pm)"` : ''}>
+                  <td><strong>${esc(k)}</strong>${terms ? `<div class="bcr-field-hint" style="margin-top:2px">${esc(terms)}</div>` : ''}</td>
+                  <td style="text-align:center;white-space:nowrap">${quotaHtml}</td>
+                  <td style="text-align:end;color:var(--t-muted);white-space:nowrap">${esc(rp(getSchemeBookingFee(k)))}</td>
+                  <td style="text-align:end;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap">${esc(rp(v))}</td>
+                  ${canPickPrice ? `<td style="text-align:end;white-space:nowrap">${q.isFull ? '<button type="button" class="btn btn--ghost btn--sm" disabled>Penuh</button>' : `<button type="button" class="btn btn--primary btn--sm" data-unit-id="${u.id}" data-pm="${esc(k)}" onclick="event.stopPropagation();BCR.openNewSubmission(Number(this.dataset.unitId), this.dataset.pm)">Pilih</button>`}</td>` : ''}
+                </tr>`;
+              }).join('')}</tbody>
             </table>
           </div>
         </div>`

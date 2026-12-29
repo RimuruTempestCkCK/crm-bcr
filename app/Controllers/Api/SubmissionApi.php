@@ -196,6 +196,11 @@ class SubmissionApi extends BaseApiController
         }
 
         // Authoritative Booking Fee from Cara Bayar master (Sales cannot override)
+        if ($quotaErr = $this->checkSchemeQuotaAvailable($paymentMethod, null, $db)) {
+            $db->transRollback();
+
+            return $this->jsonError($quotaErr, 422);
+        }
         $bookingFee = $this->lookupSchemeBookingFee($paymentMethod);
 
         $prefix = 'PGJ-' . date('ym') . '-';
@@ -379,6 +384,11 @@ class SubmissionApi extends BaseApiController
             $changes = [];
 
             if ($targetPm !== '' && $targetPm !== $oldPm) {
+                if ($quotaErr = $this->checkSchemeQuotaAvailable($targetPm, $id, $db)) {
+                    $db->transRollback();
+
+                    return $this->jsonError($quotaErr, 422);
+                }
                 $changes[]                 = 'Cara Bayar: ' . ($oldPm !== '' ? $oldPm : '-') . ' -> ' . $targetPm;
                 $updates['payment_method'] = $targetPm;
             }
@@ -635,21 +645,39 @@ class SubmissionApi extends BaseApiController
         }
 
         $subModel = new SubmissionModel();
-        $sub      = $subModel->find($id);
+        $user     = $this->currentUser();
+        $in       = $this->input();
+
+        $db = Database::connect();
+        $db->transBegin();
+
+        // Lock submission row to prevent double-resubmit or quota race conditions
+        try {
+            $sub = $db->query('SELECT * FROM `submissions` WHERE `id` = ? FOR UPDATE', [$id])->getRowArray();
+        } catch (\Throwable $e) {
+            $db->transRollback();
+            log_message('error', 'Submission row lock failed in SubmissionApi::resubmit: {msg}', ['msg' => $e->getMessage()]);
+
+            return $this->jsonError('Gagal mengunci data pengajuan. Silakan coba lagi.', 500);
+        }
         if (! $sub) {
+            $db->transRollback();
+
             return $this->jsonError('Data pengajuan tidak ditemukan.', 404);
         }
 
-        $user = $this->currentUser();
         if ((int) $sub['sales_user_id'] !== $user['id']) {
+            $db->transRollback();
+
             return $this->jsonError('Anda hanya dapat merevisi pengajuan Anda sendiri.', 403);
         }
 
         if (($sub['status'] ?? '') !== 'Revisi' || (int) ($sub['current_stage'] ?? 0) !== 0) {
+            $db->transRollback();
+
             return $this->jsonError('Pengajuan ini tidak sedang menunggu revisi dari Sales.');
         }
 
-        $in            = $this->input();
         $buyerName     = trim((string) ($in['buyer_name'] ?? $sub['buyer_name']));
         $buyerPhone    = trim((string) ($in['buyer_phone'] ?? $sub['buyer_phone']));
         $paymentMethod = trim((string) ($in['payment_method'] ?? $sub['payment_method']));
@@ -661,16 +689,20 @@ class SubmissionApi extends BaseApiController
         $salesNote = trim((string) ($in['sales_note'] ?? ''));
 
         if ($buyerName === '' || $buyerPhone === '') {
+            $db->transRollback();
+
             return $this->jsonError('Nama pembeli dan nomor HP pembeli wajib diisi.');
         }
 
         // Enforce authoritative pricelist price (never trust arbitrary client price or unavailable scheme)
-        $unit  = (new UnitModel())->find((int) $sub['unit_id']);
+        $unit  = $db->query('SELECT * FROM `units` WHERE `id` = ? FOR UPDATE', [(int) $sub['unit_id']])->getRowArray();
         $price = 0;
         if ($unit && ! empty($unit['prices_json'])) {
             $priceMap = json_decode((string) $unit['prices_json'], true);
             if (is_array($priceMap) && $priceMap !== []) {
                 if (! isset($priceMap[$paymentMethod]) || (int) $priceMap[$paymentMethod] <= 0) {
+                    $db->transRollback();
+
                     return $this->jsonError('Skema "' . $paymentMethod . '" tidak tersedia pada pricelist unit ' . $unit['code'] . '.');
                 }
                 $price = (int) $priceMap[$paymentMethod];
@@ -683,17 +715,26 @@ class SubmissionApi extends BaseApiController
             $price = max(0, (int) ($sub['price'] ?? 0));
         }
         if ($price <= 0) {
+            $db->transRollback();
+
             return $this->jsonError('Harga untuk skema "' . $paymentMethod . '" belum tersedia di pricelist. Hubungi Admin.');
         }
 
-        $finalPm    = $paymentMethod !== '' ? $paymentMethod : (string) $sub['payment_method'];
+        $finalPm = $paymentMethod !== '' ? $paymentMethod : (string) $sub['payment_method'];
+
+        if ($finalPm !== (string) ($sub['payment_method'] ?? '')) {
+            if ($quotaErr = $this->checkSchemeQuotaAvailable($finalPm, $id, $db)) {
+                $db->transRollback();
+
+                return $this->jsonError($quotaErr, 422);
+            }
+        }
+
         $bookingFee = ($finalPm !== (string) ($sub['payment_method'] ?? ''))
             ? $this->lookupSchemeBookingFee($finalPm)
             : (int) ($sub['booking_fee'] ?? $this->lookupSchemeBookingFee($finalPm));
 
         $now = date('Y-m-d H:i:s');
-        $db  = Database::connect();
-        $db->transBegin();
 
         $subModel->update($id, [
             'buyer_name'     => $buyerName,
@@ -1183,7 +1224,7 @@ class SubmissionApi extends BaseApiController
             ->orderBy('id', 'ASC')
             ->findAll();
 
-        return $this->jsonOk(['schemes' => $rows]);
+        return $this->jsonOk(['schemes' => $this->enrichSchemesWithQuota($rows)]);
     }
 
     public function savePaymentSchemeBookingFees(): ResponseInterface
@@ -1235,9 +1276,11 @@ class SubmissionApi extends BaseApiController
             ActivityLogger::log('SETTING', 'Ubah Booking Fee', 'Admin memperbarui Booking Fee Cara Bayar: ' . implode(' | ', $changes), 'INFO');
         }
 
+        $rows = $model->where('is_active', 1)->orderBy('sort_order', 'ASC')->orderBy('id', 'ASC')->findAll();
+
         return $this->jsonOk([
             'message' => $changes !== [] ? 'Booking Fee Cara Bayar berhasil diperbarui.' : 'Tidak ada perubahan Booking Fee.',
-            'schemes' => $model->where('is_active', 1)->orderBy('sort_order', 'ASC')->findAll(),
+            'schemes' => $this->enrichSchemesWithQuota($rows),
         ]);
     }
 
@@ -1773,6 +1816,90 @@ class SubmissionApi extends BaseApiController
         }
 
         return 10000000;
+    }
+
+    /**
+     * Counts units currently occupying each payment scheme quota (Pending, Revisi, Approved submissions + unlinked contracts).
+     *
+     * @return array<string, int>
+     */
+    private function getSchemeUsedCounts(?int $excludeSubId = null, $db = null): array
+    {
+        $db     = $db ?? Database::connect();
+        $counts = [];
+        try {
+            if ($db->tableExists('submissions')) {
+                $b = $db->table('submissions')
+                    ->select('payment_method, COUNT(*) AS cnt', false)
+                    ->whereIn('status', ['Pending', 'Revisi', 'Approved']);
+                if ($excludeSubId !== null && $excludeSubId > 0) {
+                    $b->where('id !=', $excludeSubId);
+                }
+                foreach ($b->groupBy('payment_method')->get()->getResultArray() as $r) {
+                    $key          = strtolower(trim((string) ($r['payment_method'] ?? '')));
+                    $counts[$key] = ($counts[$key] ?? 0) + (int) ($r['cnt'] ?? 0);
+                }
+            }
+            if ($db->tableExists('sale_contracts')) {
+                $rows = $db->table('sale_contracts')
+                    ->select('payment_label, COUNT(*) AS cnt', false)
+                    ->where('submission_id IS NULL', null, false)
+                    ->groupBy('payment_label')
+                    ->get()
+                    ->getResultArray();
+                foreach ($rows as $r) {
+                    $key          = strtolower(trim((string) ($r['payment_label'] ?? '')));
+                    $counts[$key] = ($counts[$key] ?? 0) + (int) ($r['cnt'] ?? 0);
+                }
+            }
+        } catch (\Throwable) {
+        }
+
+        return $counts;
+    }
+
+    /**
+     * Adds live used_units and remaining_quota to active payment_schemes rows.
+     */
+    private function enrichSchemesWithQuota(array $rows): array
+    {
+        $usedMap = $this->getSchemeUsedCounts();
+        foreach ($rows as &$r) {
+            $key    = strtolower(trim((string) ($r['name'] ?? '')));
+            $used   = $usedMap[$key] ?? 0;
+            $quota  = isset($r['quota_units']) && $r['quota_units'] !== null && (int) $r['quota_units'] > 0
+                ? (int) $r['quota_units']
+                : null;
+            $r['used_units']      = $used;
+            $r['remaining_quota'] = $quota !== null ? max(0, $quota - $used) : null;
+        }
+        unset($r);
+
+        return $rows;
+    }
+
+    private function checkSchemeQuotaAvailable(string $paymentMethod, ?int $excludeSubId = null, $db = null): ?string
+    {
+        $db   = $db ?? Database::connect();
+        $name = trim($paymentMethod);
+        if ($name === '' || ! $db->tableExists('payment_schemes')) {
+            return null;
+        }
+        $scheme = $db->query('SELECT `name`, `quota_units` FROM `payment_schemes` WHERE `name` = ? FOR UPDATE', [$name])->getRowArray();
+        if (! $scheme) {
+            return null;
+        }
+        $quota = isset($scheme['quota_units']) && $scheme['quota_units'] !== null ? (int) $scheme['quota_units'] : 0;
+        if ($quota <= 0) {
+            return null;
+        }
+        $usedMap = $this->getSchemeUsedCounts($excludeSubId, $db);
+        $used    = $usedMap[strtolower($name)] ?? 0;
+        if ($used >= $quota) {
+            return 'Kuota skema "' . $name . '" sudah penuh (' . $used . '/' . $quota . ' unit terpakai). Silakan pilih skema pembayaran lain.';
+        }
+
+        return null;
     }
 
     private function allCommissionRules(): array
