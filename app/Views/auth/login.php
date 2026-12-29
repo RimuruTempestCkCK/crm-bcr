@@ -21,8 +21,8 @@
         document.documentElement.dataset.density = 'regular';
       })();
     </script>
-    <link href="<?= base_url('adminator/style.3af23b44.css') ?>?v=<?= @filemtime(FCPATH . 'adminator/style.3af23b44.css') ?: 1 ?>" rel="stylesheet" />
-    <link href="<?= base_url('adminator/auth-forms.3d7da6fa.css') ?>?v=<?= @filemtime(FCPATH . 'adminator/auth-forms.3d7da6fa.css') ?: 1 ?>" rel="stylesheet" />
+    <link href="<?= base_url('theme/style.css') ?>?v=<?= @filemtime(FCPATH . 'theme/style.css') ?: 1 ?>" rel="stylesheet" />
+    <link href="<?= base_url('theme/auth-forms.css') ?>?v=<?= @filemtime(FCPATH . 'theme/auth-forms.css') ?: 1 ?>" rel="stylesheet" />
     <link href="<?= base_url('css/bcr-custom.css') ?>?v=<?= @filemtime(FCPATH . 'css/bcr-custom.css') ?: 1 ?>" rel="stylesheet" />
   </head>
   <body data-auth-page="signin">
@@ -31,7 +31,7 @@
         <div></div>
         <div class="bcr-auth-hero">
           <img
-            src="<?= base_url('logo-bcr.png') ?>?v=<?= @filemtime(FCPATH . 'logo-bcr.png') ?: 1 ?>"
+            src="<?= base_url('img/logo-bcr.png') ?>?v=<?= @filemtime(FCPATH . 'img/logo-bcr.png') ?: 1 ?>"
             alt="Logo Bumi Citra Regency"
             class="bcr-auth-logo-lg"
             width="1280"

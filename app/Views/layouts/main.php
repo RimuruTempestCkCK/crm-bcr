@@ -48,9 +48,9 @@
         document.documentElement.dataset.density = 'regular';
       })();
     </script>
-    <link href="<?= base_url('adminator/style.3af23b44.css') ?>?v=<?= @filemtime(FCPATH . 'adminator/style.3af23b44.css') ?: 1 ?>" rel="stylesheet" />
-    <link href="<?= base_url('adminator/basic-table.5b55f9f8.css') ?>?v=<?= @filemtime(FCPATH . 'adminator/basic-table.5b55f9f8.css') ?: 1 ?>" rel="stylesheet" />
-    <link href="<?= base_url('adminator/profile-form.b126e3d6.css') ?>?v=<?= @filemtime(FCPATH . 'adminator/profile-form.b126e3d6.css') ?: 1 ?>" rel="stylesheet" />
+    <link href="<?= base_url('theme/style.css') ?>?v=<?= @filemtime(FCPATH . 'theme/style.css') ?: 1 ?>" rel="stylesheet" />
+    <link href="<?= base_url('theme/basic-table.css') ?>?v=<?= @filemtime(FCPATH . 'theme/basic-table.css') ?: 1 ?>" rel="stylesheet" />
+    <link href="<?= base_url('theme/profile-form.css') ?>?v=<?= @filemtime(FCPATH . 'theme/profile-form.css') ?: 1 ?>" rel="stylesheet" />
     <link href="<?= base_url('css/bcr-custom.css') ?>?v=<?= @filemtime(FCPATH . 'css/bcr-custom.css') ?: 1 ?>" rel="stylesheet" />
   </head>
   <body data-active="<?= esc($active) ?>">

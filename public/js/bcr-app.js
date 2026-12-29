@@ -2187,7 +2187,7 @@
       const stKey = String(s.status || '').toLowerCase();
       const stLabel = stKey === 'approved' ? 'DISETUJUI FINAL' : stKey === 'rejected' ? 'DITOLAK' : stKey === 'revisi' ? 'REVISI (DIREKSI)' : `MENUNGGU APPROVAL ${String(s.stage_short || s.stage_label || '').toUpperCase()}`;
       const stCls = stKey === 'approved' ? 'st-ok' : stKey === 'rejected' ? 'st-rej' : 'st-proc';
-      const logoUrl = `${cfg.baseUrl || window.location.origin}/logo-bcr.png`;
+      const logoUrl = `${cfg.baseUrl || window.location.origin}/img/logo-bcr.png`;
       const printedAt = fmtDate(new Date().toISOString());
 
       const sigMap = {};
