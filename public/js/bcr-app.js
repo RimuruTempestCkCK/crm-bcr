@@ -37,6 +37,7 @@
     finKomisiPage: 1,
     commissionRatePct: 1.5,
     commissionRules: [],
+    komisiSopError: '',
     paymentSchemes: [],
     rekapBlok: [],
     revealedPw: {},
@@ -2808,86 +2809,132 @@
     }
   }
 
-  async function openCommissionModal(editRuleId = null) {
+  function openCommissionModal() {
+    window.location.href = `${cfg.baseUrl}/admin/komisi/sop`;
+  }
+
+  function onCommissionTypeChange(calcType) {
+    const lbl = document.getElementById('cr_value_label');
+    const inp = document.getElementById('cr_value');
+    const isPct = calcType === 'percent';
+    if (lbl) {
+      lbl.innerHTML = `${isPct ? 'Persentase (%)' : 'Nominal (Rp)'}<span class="bcr-req" aria-hidden="true">*</span>`;
+    }
+    if (inp) {
+      inp.placeholder = isPct ? 'Contoh: 1.5' : 'Contoh: 3000000';
+      inp.step = isPct ? '0.01' : '1';
+    }
+  }
+
+  async function loadKomisiSop() {
+    const tbody = document.getElementById('komisi-sop-tbody');
+    const countEl = document.getElementById('komisi-sop-count');
+    if (tbody && !state.commissionRules.length) {
+      tbody.innerHTML = '<tr><td colspan="4" class="bcr-empty">Memuat daftar komponen komisi...</td></tr>';
+    }
+    if (countEl && !state.commissionRules.length) {
+      countEl.textContent = 'Memuat...';
+    }
     try {
       const data = await api('/api/settings/commission');
       state.commissionRules = data.rules || [];
       if (data.rate_pct !== undefined) state.commissionRatePct = Number(data.rate_pct);
+      state.komisiSopError = '';
     } catch (e) {
-      toast(e.message, true);
+      state.komisiSopError = e.message || 'Gagal memuat komponen komisi.';
+      toast(state.komisiSopError, true);
+    }
+    renderKomisiSop();
+  }
+
+  function renderKomisiSop() {
+    const tbody = document.getElementById('komisi-sop-tbody');
+    const countEl = document.getElementById('komisi-sop-count');
+    if (!tbody) return;
+
+    const rules = state.commissionRules || [];
+    if (countEl) {
+      countEl.textContent = state.komisiSopError ? 'Gagal memuat' : `${rules.length} komponen`;
+    }
+
+    if (state.komisiSopError) {
+      tbody.innerHTML = `<tr><td colspan="4" class="bcr-empty bcr-txt-err">${esc(state.komisiSopError)} <button type="button" class="btn btn--ghost btn--sm" style="margin-left:8px" onclick="BCR.loadKomisiSop()">Coba lagi</button></td></tr>`;
       return;
     }
 
-    const editRule = editRuleId ? (state.commissionRules || []).find((r) => Number(r.id) === Number(editRuleId)) : null;
-    const rulesRows = (state.commissionRules || []).length === 0
-      ? `<tr><td colspan="4" class="bcr-empty">Belum ada komponen komisi. Tambahkan komponen di bawah.</td></tr>`
-      : (state.commissionRules || [])
-          .map((r) => {
-            const valLabel = r.calc_type === 'percent' ? `${fmtPct(r.value)}%` : rp(r.value);
-            return `
-              <tr>
-                <td><strong>${esc(r.name)}</strong></td>
-                <td><span class="badge">${esc(r.recipient_role)}</span></td>
-                <td style="text-align:end;font-weight:600">${esc(valLabel)}</td>
-                <td style="text-align:end">
-                  <div class="bcr-row-actions">
-                    <button type="button" class="btn btn--ghost btn--sm" onclick="BCR.openCommissionModal(${r.id})">Edit</button>
-                    <button type="button" class="btn btn--soft-danger btn--sm" onclick="BCR.deleteCommissionRule(${r.id}, '${esc(r.name)}')">Hapus</button>
-                  </div>
-                </td>
-              </tr>`;
-          })
-          .join('');
+    if (rules.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="4" class="bcr-empty">Belum ada komponen komisi. Klik <strong>Tambah Komponen</strong> untuk menambahkan.</td></tr>';
+      return;
+    }
 
+    tbody.innerHTML = rules
+      .map((r) => {
+        const valLabel = r.calc_type === 'percent' ? `${fmtPct(r.value)}%` : rp(r.value);
+        return `
+          <tr>
+            <td><strong>${esc(r.name)}</strong></td>
+            <td><span class="badge info">${esc(r.recipient_role)}</span></td>
+            <td class="bcr-comm-val">${esc(valLabel)}</td>
+            <td style="text-align:end">
+              <div class="bcr-row-actions">
+                <button type="button" class="btn btn--ghost btn--sm" onclick="BCR.openKomisiSopForm(${r.id})">Edit</button>
+                <button type="button" class="btn btn--soft-danger btn--sm" onclick="BCR.deleteKomisiSopRule(${r.id}, '${esc(r.name)}')">Hapus</button>
+              </div>
+            </td>
+          </tr>`;
+      })
+      .join('');
+  }
+
+  function openKomisiSopForm(id = null) {
+    const rule = id ? (state.commissionRules || []).find((r) => Number(r.id) === Number(id)) : null;
+    const isPct = rule?.calc_type === 'percent';
     openModal(
-      'Kelola Komponen Komisi (SOP)',
+      rule ? `Edit Komponen: ${rule.name}` : 'Tambah Komponen Komisi Baru',
       `
-      <div class="bcr-field-hint" style="margin-bottom:10px">Perubahan komponen komisi berlaku untuk pengajuan baru. Transaksi yang sudah Disetujui Direksi atau dicairkan tetap menyimpan nominal historisnya.</div>
-      <div class="table-scroll" style="max-height:220px;overflow-y:auto;margin-bottom:14px">
-        <table class="table">
-          <thead><tr><th>Komponen</th><th>Penerima</th><th style="text-align:end">Nilai</th><th style="text-align:end">Aksi</th></tr></thead>
-          <tbody>${rulesRows}</tbody>
-        </table>
-      </div>
-      <form id="commission-rule-form" onsubmit="BCR.submitCommissionRule(event, ${editRule ? editRule.id : 'null'})" style="padding:12px;border:1px solid var(--border);border-radius:10px;background:var(--bg-hover)">
-        <div style="font-weight:600;font-size:13px;margin-bottom:8px">${editRule ? 'Edit Komponen: ' + esc(editRule.name) : 'Tambah Komponen Komisi Baru'}</div>
+      <form id="komisi-sop-form" onsubmit="BCR.submitKomisiSopRule(event, ${rule ? rule.id : 'null'})">
+        <div class="bcr-req-note"><span class="bcr-req" style="margin-left:0;margin-right:3px" aria-hidden="true">*</span>Wajib diisi.</div>
         <div class="form-grid">
           <div class="field span-2">
             <label class="field-label" for="cr_name">Nama Komponen<span class="bcr-req" aria-hidden="true">*</span></label>
-            <input id="cr_name" name="name" class="input" value="${esc(editRule?.name || '')}" placeholder="Contoh: Reward Bulanan / Closing Fee Sales" required />
+            <input id="cr_name" name="name" class="input" value="${esc(rule?.name || '')}" placeholder="Contoh: Reward Bulanan / Closing Fee Sales" required />
           </div>
           <div class="field">
             <label class="field-label" for="cr_role">Penerima<span class="bcr-req" aria-hidden="true">*</span></label>
             <select id="cr_role" name="recipient_role" class="select" required>
-              <option value="Sales" ${(editRule?.recipient_role || 'Sales') === 'Sales' ? 'selected' : ''}>Sales</option>
-              <option value="SM" ${editRule?.recipient_role === 'SM' ? 'selected' : ''}>Sales Manager (SM)</option>
-              <option value="Lainnya" ${editRule?.recipient_role === 'Lainnya' ? 'selected' : ''}>Lainnya</option>
+              <option value="Sales" ${(rule?.recipient_role || 'Sales') === 'Sales' ? 'selected' : ''}>Sales</option>
+              <option value="SM" ${rule?.recipient_role === 'SM' ? 'selected' : ''}>Sales Manager (SM)</option>
             </select>
           </div>
           <div class="field">
             <label class="field-label" for="cr_type">Tipe Hitung<span class="bcr-req" aria-hidden="true">*</span></label>
-            <select id="cr_type" name="calc_type" class="select" required>
-              <option value="fixed" ${(editRule?.calc_type || 'fixed') === 'fixed' ? 'selected' : ''}>Nominal Tetap (Rp)</option>
-              <option value="percent" ${editRule?.calc_type === 'percent' ? 'selected' : ''}>Persentase Harga (%)</option>
+            <select id="cr_type" name="calc_type" class="select" required onchange="BCR.onCommissionTypeChange(this.value)">
+              <option value="fixed" ${(rule?.calc_type || 'fixed') === 'fixed' ? 'selected' : ''}>Nominal Tetap (Rp)</option>
+              <option value="percent" ${rule?.calc_type === 'percent' ? 'selected' : ''}>Persentase Harga (%)</option>
             </select>
           </div>
           <div class="field span-2">
-            <label class="field-label" for="cr_value">Nilai (Rp atau %)<span class="bcr-req" aria-hidden="true">*</span></label>
-            <input id="cr_value" name="value" class="input" type="number" step="0.01" min="0" value="${editRule ? Number(editRule.value || 0) : ''}" placeholder="Contoh: 3000000 atau 1.5" required />
+            <label class="field-label" for="cr_value" id="cr_value_label">${isPct ? 'Persentase (%)' : 'Nominal (Rp)'}<span class="bcr-req" aria-hidden="true">*</span></label>
+            <input id="cr_value" name="value" class="input" type="number" step="${isPct ? '0.01' : '1'}" min="0" value="${rule ? Number(rule.value || 0) : ''}" placeholder="${isPct ? 'Contoh: 1.5' : 'Contoh: 3000000'}" required />
           </div>
         </div>
-        <div class="form-actions" style="margin-top:10px">
-          ${editRule ? `<button type="button" class="btn btn--ghost btn--sm" onclick="BCR.openCommissionModal()">Batal Edit</button>` : ''}
-          <button type="submit" class="btn btn--primary btn--sm">${editRule ? 'Simpan Perubahan' : 'Tambah Komponen'}</button>
-        </div>
       </form>`,
-      `<button type="button" class="btn btn--ghost" onclick="BCR.closeModal()">Tutup</button>`
+      `
+      <button type="button" class="btn btn--ghost" onclick="BCR.closeModal()">Batal</button>
+      <button type="submit" form="komisi-sop-form" class="btn btn--primary" id="komisi-sop-submit-btn">${rule ? 'Simpan' : 'Tambah'}</button>`
     );
+    document.getElementById('cr_name')?.focus();
   }
 
-  async function submitCommissionRule(e, id = null) {
+  async function submitKomisiSopRule(e, id = null) {
     e.preventDefault();
     const f = e.target;
+    const submitBtn = document.getElementById('komisi-sop-submit-btn');
+    const prevText = submitBtn ? submitBtn.textContent : '';
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Menyimpan...';
+    }
     try {
       const data = await api(id ? `/api/settings/commission/rules/${id}` : '/api/settings/commission/rules', {
         method: id ? 'PUT' : 'POST',
@@ -2899,25 +2946,38 @@
         }),
       });
       state.commissionRules = data.rules || [];
+      state.komisiSopError = '';
+      closeModal();
       toast(data.message || 'Komponen komisi berhasil disimpan.');
-      await openCommissionModal();
-      refreshCurrentPage();
+      renderKomisiSop();
     } catch (err) {
       toast(err.message, true);
+    } finally {
+      if (submitBtn && submitBtn.isConnected) {
+        submitBtn.disabled = false;
+        submitBtn.textContent = prevText || (id ? 'Simpan' : 'Tambah');
+      }
     }
   }
 
-  async function deleteCommissionRule(id, name) {
+  async function deleteKomisiSopRule(id, name) {
     if (!confirm(`Hapus komponen komisi "${name}"?`)) return;
     try {
       const data = await api(`/api/settings/commission/rules/${id}`, { method: 'DELETE' });
       state.commissionRules = data.rules || [];
       toast(data.message || 'Komponen komisi berhasil dihapus.');
-      await openCommissionModal();
-      refreshCurrentPage();
+      renderKomisiSop();
     } catch (err) {
       toast(err.message, true);
     }
+  }
+
+  async function submitCommissionRule(e, id = null) {
+    return submitKomisiSopRule(e, id);
+  }
+
+  async function deleteCommissionRule(id, name) {
+    return deleteKomisiSopRule(id, name);
   }
 
   function openCustomKomisiModal(subId) {
@@ -2965,7 +3025,6 @@
             <select id="ck_role" name="recipient_role" class="select">
               <option value="Sales">Sales</option>
               <option value="SM">Sales Manager (SM)</option>
-              <option value="Lainnya">Lainnya</option>
             </select>
           </div>
           <div class="field">
@@ -3626,9 +3685,9 @@
       if (lbl) lbl.textContent = `${ruleCount} komponen`;
       const subEl = document.getElementById('fin-komisi-sub');
       if (subEl) {
-        subEl.textContent = cfg.user.isAdmin
-          ? 'Daftar komisi SOP (Sales & SM) seluruh transaksi dan pengelolaan komponen komisi.'
-          : 'Proses pencairan komisi SOP (Sales & SM) untuk pengajuan yang sudah disetujui Direksi.';
+        subEl.innerHTML = cfg.user.isAdmin
+          ? `Daftar komisi SOP (Sales &amp; SM) seluruh transaksi. Pengaturan aturan ada di <a href="${esc(cfg.baseUrl + '/admin/komisi/sop')}" class="bcr-inline-link">Komponen Komisi (SOP)</a>.`
+          : 'Proses pencairan komisi SOP (Sales &amp; SM) untuk pengajuan yang sudah disetujui Direksi.';
       }
       const thEl = document.getElementById('fin-komisi-th');
       if (thEl) thEl.textContent = 'Total Komisi (SOP)';
@@ -3800,6 +3859,7 @@
       if (cfg.user.role === 'Finance' || cfg.user.isAdmin) loadFinKomisi();
       else loadKomisi();
     }
+    else if (page === 'komisi-sop') loadKomisiSop();
     else if (page === 'rekap-penjualan') loadRekap();
     else if (page === 'logs') loadLogs();
     else if (page === 'users') loadUsers();
@@ -3875,6 +3935,11 @@
     setLogPage,
     loadKomisi,
     openCommissionModal,
+    loadKomisiSop,
+    openKomisiSopForm,
+    submitKomisiSopRule,
+    deleteKomisiSopRule,
+    onCommissionTypeChange,
     submitCommissionRule,
     deleteCommissionRule,
     openCustomKomisiModal,

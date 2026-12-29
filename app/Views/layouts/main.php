@@ -18,6 +18,7 @@
       'pengajuan'       => 'Pengajuan & Approval',
       'stok-unit'       => 'Stok Rumah',
       'komisi'          => $isAdmin ? 'Rekap Komisi' : ($isFinance ? 'Pencairan Komisi' : 'Komisi Saya'),
+      'komisi-sop'      => 'Komponen Komisi (SOP)',
       'rekap-penjualan' => 'Rekap Penjualan',
       'users'           => 'Kelola User',
       'logs'            => 'Log Sistem',
@@ -112,6 +113,10 @@
             <a href="<?= base_url('admin/komisi') ?>" title="Rekap Komisi" class="nav-link<?= $active === 'komisi' ? ' is-active' : '' ?>"<?= $active === 'komisi' ? ' aria-current="page"' : '' ?>>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 12h.01M18 12h.01"/></svg>
               <span>Rekap Komisi</span>
+            </a>
+            <a href="<?= base_url('admin/komisi/sop') ?>" title="Komponen Komisi" class="nav-link<?= $active === 'komisi-sop' ? ' is-active' : '' ?>"<?= $active === 'komisi-sop' ? ' aria-current="page"' : '' ?>>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h10M4 12h16M4 17h12"/><circle cx="17" cy="7" r="2"/><circle cx="19" cy="17" r="2"/></svg>
+              <span>Komponen Komisi</span>
             </a>
             <a href="<?= base_url('admin/users') ?>" title="Kelola User" class="nav-link<?= $active === 'users' ? ' is-active' : '' ?>"<?= $active === 'users' ? ' aria-current="page"' : '' ?>>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>

@@ -1449,7 +1449,7 @@ class SubmissionApi extends BaseApiController
         if ($name === '') {
             return $this->jsonError('Nama komponen komisi wajib diisi.');
         }
-        if (! in_array($recipient, ['Sales', 'SM', 'Lainnya'], true)) {
+        if (! in_array($recipient, ['Sales', 'SM'], true)) {
             $recipient = 'Sales';
         }
         if (! in_array($calcType, ['percent', 'fixed'], true)) {
@@ -1505,7 +1505,7 @@ class SubmissionApi extends BaseApiController
         if ($name === '') {
             return $this->jsonError('Nama komponen komisi wajib diisi.');
         }
-        if (! in_array($recipient, ['Sales', 'SM', 'Lainnya'], true)) {
+        if (! in_array($recipient, ['Sales', 'SM'], true)) {
             $recipient = 'Sales';
         }
         if (! in_array($calcType, ['percent', 'fixed'], true)) {
@@ -1572,7 +1572,7 @@ class SubmissionApi extends BaseApiController
         if ($name === '' || $rawVal === '' || ! is_numeric($rawVal)) {
             return $this->jsonError('Nama item dan nilai komisi/reward wajib diisi.');
         }
-        if (! in_array($recipient, ['Sales', 'SM', 'Lainnya'], true)) {
+        if (! in_array($recipient, ['Sales', 'SM'], true)) {
             $recipient = 'Sales';
         }
         if (! in_array($calcType, ['percent', 'fixed'], true)) {

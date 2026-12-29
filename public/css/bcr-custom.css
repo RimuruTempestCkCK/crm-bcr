@@ -1925,9 +1925,138 @@ dialog.bcr-dialog::backdrop {
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
-  display: grid;
-  gap: 16px;
-  align-content: start;
+  padding: 14px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.bcr-dialog .modal-body > * {
+  flex-shrink: 0;
+  min-width: 0;
+}
+
+.bcr-dialog .table-scroll .table {
+  min-width: 100%;
+}
+
+/* Inline contextual link inside page subtitle */
+.bcr-inline-link {
+  color: var(--primary);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.bcr-inline-link:hover {
+  color: var(--primary-dark);
+}
+
+:root[data-theme='dark'] .bcr-inline-link {
+  color: #8ee3ca;
+}
+
+:root[data-theme='dark'] .bcr-inline-link:hover {
+  color: #b7f2df;
+}
+
+/* Dedicated Komponen Komisi (SOP) page */
+.bcr-comm-card {
+  padding: 0 !important;
+  overflow: hidden;
+}
+
+.bcr-comm-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.bcr-comm-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--t-base);
+}
+
+.bcr-comm-count {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--t-muted);
+  white-space: nowrap;
+}
+
+.bcr-comm-card .table-scroll .table.bcr-comm-table {
+  width: 100%;
+  min-width: 560px;
+  margin: 0;
+  border-collapse: collapse;
+}
+
+.bcr-comm-table thead tr,
+.bcr-comm-table thead th {
+  background: var(--bg-muted);
+}
+
+.bcr-comm-table thead th {
+  padding: 11px 20px !important;
+  border-bottom: 1px solid var(--border);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--t-muted);
+  white-space: nowrap;
+}
+
+.bcr-comm-table tbody td {
+  padding: 12px 20px !important;
+  color: var(--t-base);
+  border-bottom: 1px solid var(--border-soft);
+  vertical-align: middle;
+}
+
+.bcr-comm-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.bcr-comm-val {
+  text-align: end;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+:root[data-theme='dark'] .bcr-comm-card-head {
+  border-bottom-color: #1f3931;
+}
+
+:root[data-theme='dark'] .bcr-comm-table thead tr,
+:root[data-theme='dark'] .bcr-comm-table thead th {
+  background: #0f1d19;
+  border-bottom-color: #28493e;
+}
+
+:root[data-theme='dark'] .bcr-comm-table tbody td {
+  border-bottom-color: #1f3931;
+}
+
+@media (max-width: 720px) {
+  .bcr-comm-card-head {
+    padding: 14px 16px;
+  }
+
+  .bcr-comm-table thead th,
+  .bcr-comm-table tbody td {
+    padding: 10px 14px !important;
+  }
+
+  .bcr-comm-table .btn--sm {
+    min-height: 36px;
+  }
 }
 
 .bcr-info-grid {

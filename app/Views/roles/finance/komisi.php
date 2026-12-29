@@ -5,15 +5,14 @@
 <div class="bcr-page-head">
   <div class="bcr-page-title">
     <h1><?= $isAdminView ? 'Rekap Komisi' : 'Pencairan Komisi Sales' ?></h1>
-    <p class="bcr-page-sub" id="fin-komisi-sub"><?= $isAdminView ? 'Daftar komisi seluruh sales &amp; SM serta pengelolaan komponen komisi SOP.' : 'Proses pencairan komisi untuk pengajuan yang sudah disetujui Direksi.' ?></p>
+    <p class="bcr-page-sub" id="fin-komisi-sub">
+      <?php if ($isAdminView): ?>
+        Daftar komisi SOP (Sales &amp; SM) seluruh transaksi. Pengaturan aturan ada di <a href="<?= base_url('admin/komisi/sop') ?>" class="bcr-inline-link">Komponen Komisi (SOP)</a>.
+      <?php else: ?>
+        Proses pencairan komisi SOP (Sales &amp; SM) untuk pengajuan yang sudah disetujui Direksi.
+      <?php endif; ?>
+    </p>
   </div>
-  <?php if ($isAdminView): ?>
-    <div class="bcr-toolbar-actions">
-      <button type="button" class="btn btn--primary" id="rekap-commission-btn" onclick="BCR.openCommissionModal()">
-        Kelola Komponen Komisi (<span id="rekap-commission-label">SOP</span>)
-      </button>
-    </div>
-  <?php endif; ?>
 </div>
 
 <div class="grid bcr-dash-grid">

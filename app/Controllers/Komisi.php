@@ -32,4 +32,16 @@ class Komisi extends BaseController
             'active' => 'komisi',
         ]);
     }
+
+    public function sop(): string|ResponseInterface
+    {
+        if ($denied = $this->requirePageRoles([Workflow::ROLE_ADMIN])) {
+            return $denied;
+        }
+
+        return view('roles/admin/komisi_sop', [
+            'title'  => 'Komponen Komisi (SOP) | Bumi Citra Regency',
+            'active' => 'komisi-sop',
+        ]);
+    }
 }
