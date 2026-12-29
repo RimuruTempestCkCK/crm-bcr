@@ -58,8 +58,17 @@ $routes->group('', ['filter' => 'auth'], static function (RouteCollection $route
         $routes->get('komisi', 'Api\SubmissionApi::komisi');
         $routes->get('komisi/finance', 'Api\SubmissionApi::komisiFinance');
         $routes->post('komisi/(:num)/disburse', 'Api\SubmissionApi::disburseKomisi/$1');
+        $routes->post('komisi/(:num)/items', 'Api\SubmissionApi::addCustomCommissionItem/$1');
+        $routes->delete('komisi/(:num)/items/(:num)', 'Api\SubmissionApi::deleteCustomCommissionItem/$1/$2');
+        $routes->get('payment-schemes', 'Api\SubmissionApi::getPaymentSchemes');
+        $routes->post('payment-schemes/booking-fees', 'Api\SubmissionApi::savePaymentSchemeBookingFees');
+        $routes->post('submissions/(:num)/booking-fee', 'Api\SubmissionApi::updateSubmissionBookingFee/$1');
         $routes->get('settings/commission', 'Api\SubmissionApi::getCommissionRate');
         $routes->post('settings/commission', 'Api\SubmissionApi::saveCommissionRate');
+        $routes->post('settings/commission/rules', 'Api\SubmissionApi::createCommissionRule');
+        $routes->put('settings/commission/rules/(:num)', 'Api\SubmissionApi::updateCommissionRule/$1');
+        $routes->post('settings/commission/rules/(:num)', 'Api\SubmissionApi::updateCommissionRule/$1');
+        $routes->delete('settings/commission/rules/(:num)', 'Api\SubmissionApi::deleteCommissionRule/$1');
         $routes->get('submissions/(:num)', 'Api\SubmissionApi::show/$1');
         $routes->post('submissions', 'Api\SubmissionApi::create');
         $routes->post('submissions/(:num)/decide', 'Api\SubmissionApi::decide/$1');

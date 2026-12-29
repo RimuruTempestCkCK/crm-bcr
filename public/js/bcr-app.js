@@ -36,6 +36,9 @@
     finKomisiStatus: 'all',
     finKomisiPage: 1,
     commissionRatePct: 1.5,
+    commissionRules: [],
+    paymentSchemes: [],
+    rekapBlok: [],
     revealedPw: {},
   };
 
@@ -846,14 +849,59 @@
     hint.textContent = label ? `Format tersimpan: ${label}` : 'Pilih tanggal jatuh tempo bulanan.';
   }
 
+  function getSchemeMeta(pmName) {
+    const target = String(pmName || '').trim().toLowerCase();
+    return (state.paymentSchemes || []).find((s) => String(s.name || '').trim().toLowerCase() === target) || null;
+  }
+
+  function getSchemeBookingFee(pmName) {
+    const m = getSchemeMeta(pmName);
+    return m ? Number(m.booking_fee || 0) : 10000000;
+  }
+
+  function calcCommissionPreview(price, roleFilter = 'Sales') {
+    const p = Number(price || 0);
+    const rules = (state.commissionRules || []).filter((r) => Number(r.is_active ?? 1) === 1 && (!roleFilter || r.recipient_role === roleFilter));
+    if (rules.length === 0) {
+      const rate = Number(state.commissionRatePct ?? 1.5);
+      const amt = Math.round(p * (rate / 100));
+      return { total: amt, label: `Komisi ${fmtPct(rate)}%` };
+    }
+    let total = 0;
+    const parts = [];
+    rules.forEach((r) => {
+      const val = Number(r.value || 0);
+      const amt = r.calc_type === 'percent' ? Math.round(p * (val / 100)) : Math.round(val);
+      total += amt;
+      parts.push(r.calc_type === 'percent' ? `${r.name} ${fmtPct(val)}% (${rp(amt)})` : `${r.name} ${rp(amt)}`);
+    });
+    return { total, label: parts.join(' + ') };
+  }
+
+  function buildUnitPaymentOptions(unit, selectedPm = '') {
+    const priceMap = unit && unit.prices && typeof unit.prices === 'object' ? unit.prices : {};
+    const validSchemes = PAYMENT_METHODS.filter((pm) => Number(priceMap[pm] || 0) > 0);
+    const list = validSchemes.length > 0 ? validSchemes : PAYMENT_METHODS;
+    const sel = list.includes(selectedPm) ? selectedPm : '';
+    return `<option value="" ${sel ? '' : 'selected'} disabled>-- Pilih Skema Pembayaran --</option>` +
+      list.map((pm) => `<option value="${esc(pm)}" ${pm === sel ? 'selected' : ''}>${esc(pm)}</option>`).join('');
+  }
+
   async function openNewSubmission(preselectUnitId = null, preselectPaymentMethod = '') {
     try {
-      const [unitData, commData] = await Promise.all([
+      const [unitData, commData, schemeData] = await Promise.all([
         api('/api/units'),
-        api('/api/settings/commission').catch(() => ({ rate_pct: state.commissionRatePct ?? 1.5 })),
+        api('/api/settings/commission').catch(() => ({ rate_pct: state.commissionRatePct ?? 1.5, rules: state.commissionRules || [] })),
+        api('/api/payment-schemes').catch(() => ({ schemes: state.paymentSchemes || [] })),
       ]);
       if (commData && commData.rate_pct !== undefined) {
         state.commissionRatePct = Number(commData.rate_pct);
+      }
+      if (commData && Array.isArray(commData.rules)) {
+        state.commissionRules = commData.rules;
+      }
+      if (schemeData && Array.isArray(schemeData.schemes)) {
+        state.paymentSchemes = schemeData.schemes;
       }
       state.units = unitData.units || [];
       const available = state.units.filter((u) => normalizeUnitStatus(u.status) === 'Tersedia' && Number(u.is_open ?? 1) === 1);
@@ -861,14 +909,15 @@
         toast('Belum ada unit rumah yang dibuka dan berstatus Tersedia.', true);
         return;
       }
+      const initialUnit = available.find((u) => Number(u.id) === Number(preselectUnitId)) || available[0];
       const opts = available
         .map(
           (u) =>
-            `<option value="${u.id}" data-price="${u.base_price}" ${Number(preselectUnitId) === Number(u.id) ? 'selected' : ''}>${esc(u.code)} - Blok ${esc(u.block)} (${esc(u.unit_type)})${cfg.user.isSales ? '' : ` · ${esc(rp(u.base_price))}`}</option>`
+            `<option value="${u.id}" data-price="${u.base_price}" ${Number(initialUnit.id) === Number(u.id) ? 'selected' : ''}>${esc(u.code)} - Blok ${esc(u.block)} (${esc(u.unit_type)})${cfg.user.isSales ? '' : ` · ${esc(rp(u.base_price))}`}</option>`
         )
         .join('');
       const selPm = String(preselectPaymentMethod || '').trim();
-      const pmOpts = `<option value="" ${selPm ? '' : 'selected'} disabled>-- Pilih Skema Pembayaran --</option>` + PAYMENT_METHODS.map((pm) => `<option value="${esc(pm)}" ${pm === selPm ? 'selected' : ''}>${esc(pm)}</option>`).join('');
+      const pmOpts = buildUnitPaymentOptions(initialUnit, selPm);
       const todayIso = localIsoDate(new Date());
 
       openModal(
@@ -879,7 +928,7 @@
           <div class="form-grid">
             <div class="field span-2">
               <label class="field-label" for="sub_unit_id">Unit Rumah (Hanya unit yang sudah dibuka &amp; Tersedia)<span class="bcr-req" aria-hidden="true">*</span></label>
-              <select id="sub_unit_id" name="unit_id" class="select" required onchange="BCR.syncUnitPrice()">
+              <select id="sub_unit_id" name="unit_id" class="select" required onchange="BCR.onSubUnitChange()">
                 ${opts}
               </select>
             </div>
@@ -910,13 +959,18 @@
             </div>
             <div class="field">
               <label class="field-label" for="sub_price">Nilai Jual (Rp)<span class="bcr-req" aria-hidden="true">*</span></label>
-              <input id="sub_price" name="price" class="input" type="number" min="0" value="0" required />
+              <input id="sub_price" name="price" class="input" type="number" min="0" value="0" readonly required />
               <div id="sub_price_hint" class="bcr-field-hint"></div>
             </div>
-            <div class="field span-2">
-              <label class="field-label" for="sub_komisi_est">Estimasi Komisi (${esc(fmtPct(state.commissionRatePct))}%)</label>
+            <div class="field">
+              <label class="field-label" for="sub_booking_fee">Booking Fee (Rp)</label>
+              <input id="sub_booking_fee" class="input" type="text" value="-" readonly />
+              <div id="sub_bf_hint" class="bcr-field-hint">Otomatis sesuai Cara Bayar (hanya dapat diubah oleh Admin).</div>
+            </div>
+            <div class="field">
+              <label class="field-label" for="sub_komisi_est">Estimasi Komisi Sales (SOP)</label>
               <input id="sub_komisi_est" class="input" type="text" value="-" readonly />
-              <div class="bcr-field-hint">Otomatis dari harga skema (persentase hanya diatur Admin).</div>
+              <div id="sub_komisi_hint" class="bcr-field-hint">Otomatis sesuai SOP Komisi Sales.</div>
             </div>
             <div class="field span-2">
               <label class="field-label" for="sub_sales_note">Catatan (opsional)</label>
@@ -935,12 +989,25 @@
     }
   }
 
+  function onSubUnitChange() {
+    const unitSel = document.getElementById('sub_unit_id');
+    const pmSel = document.getElementById('sub_payment_method');
+    if (!unitSel || !pmSel) return;
+    const unit = state.units.find((u) => Number(u.id) === Number(unitSel.value));
+    const currentPm = pmSel.value || '';
+    pmSel.innerHTML = buildUnitPaymentOptions(unit, currentPm);
+    syncUnitPrice();
+  }
+
   function syncUnitPrice() {
     const unitSel = document.getElementById('sub_unit_id');
     const pmSel = document.getElementById('sub_payment_method');
     const priceInput = document.getElementById('sub_price');
     const hintEl = document.getElementById('sub_price_hint');
+    const bfEl = document.getElementById('sub_booking_fee');
+    const bfHint = document.getElementById('sub_bf_hint');
     const komEl = document.getElementById('sub_komisi_est');
+    const komHint = document.getElementById('sub_komisi_hint');
     if (!unitSel || !priceInput) return;
 
     const unit = state.units.find((u) => Number(u.id) === Number(unitSel.value));
@@ -949,25 +1016,25 @@
       priceInput.value = '';
       priceInput.readOnly = true;
       if (hintEl) hintEl.textContent = 'Pilih skema pembayaran terlebih dahulu untuk menampilkan harga.';
+      if (bfEl) bfEl.value = '-';
+      if (bfHint) bfHint.textContent = 'Otomatis sesuai Cara Bayar (hanya dapat diubah oleh Admin).';
       if (komEl) komEl.value = '-';
+      if (komHint) komHint.textContent = 'Otomatis sesuai SOP Komisi Sales.';
       return;
     }
     const priceMap = unit && unit.prices && typeof unit.prices === 'object' ? unit.prices : {};
-    const exactPrice = Number(priceMap[pm] || 0) > 0 ? Number(priceMap[pm]) : 0;
-    const rate = Number(state.commissionRatePct ?? 1.5) / 100;
+    const exactPrice = Number(priceMap[pm] || 0) > 0 ? Number(priceMap[pm]) : Number(unit?.base_price || 0);
+    const scheme = getSchemeMeta(pm);
+    const bf = getSchemeBookingFee(pm);
 
-    if (exactPrice > 0) {
-      priceInput.value = exactPrice;
-      priceInput.readOnly = true;
-      if (hintEl) hintEl.textContent = `Otomatis sesuai pricelist ${pm}: ${rp(exactPrice)}`;
-      if (komEl) komEl.value = rp(Math.round(exactPrice * rate));
-    } else {
-      const fallback = Number(unit?.base_price || 0);
-      priceInput.value = fallback;
-      priceInput.readOnly = false;
-      if (hintEl) hintEl.textContent = fallback > 0 ? `Harga unit: ${rp(fallback)} (skema belum ada di pricelist)` : 'Masukkan harga sesuai kesepakatan.';
-      if (komEl) komEl.value = fallback > 0 ? rp(Math.round(fallback * rate)) : '-';
-    }
+    priceInput.value = exactPrice;
+    priceInput.readOnly = true;
+    if (hintEl) hintEl.textContent = `Otomatis sesuai pricelist ${pm}: ${rp(exactPrice)}`;
+    if (bfEl) bfEl.value = rp(bf);
+    if (bfHint) bfHint.textContent = scheme && scheme.notes ? `${scheme.notes} (hanya dapat diubah oleh Admin).` : 'Otomatis sesuai Cara Bayar (hanya dapat diubah oleh Admin).';
+    const preview = calcCommissionPreview(exactPrice, 'Sales');
+    if (komEl) komEl.value = exactPrice > 0 ? rp(preview.total) : '-';
+    if (komHint) komHint.textContent = exactPrice > 0 ? preview.label : 'Otomatis sesuai SOP Komisi Sales.';
   }
 
   async function submitNewSubmission(e) {
@@ -1000,6 +1067,29 @@
       const data = await api(`/api/submissions/${id}`);
       const s = data.submission;
       const logs = s.approvals || [];
+
+      if (s.can_revisi || s.can_resubmit) {
+        const loaders = [];
+        if (!state.units || state.units.length === 0) {
+          loaders.push(api('/api/units').then((u) => { state.units = u.units || []; }).catch(() => {}));
+        }
+        if (!state.paymentSchemes || state.paymentSchemes.length === 0) {
+          loaders.push(api('/api/payment-schemes').then((p) => { state.paymentSchemes = p.schemes || []; }).catch(() => {}));
+        }
+        if (!state.commissionRules || state.commissionRules.length === 0) {
+          loaders.push(api('/api/settings/commission').then((c) => {
+            if (c && c.rate_pct !== undefined) state.commissionRatePct = Number(c.rate_pct);
+            if (c && Array.isArray(c.rules)) state.commissionRules = c.rules;
+          }).catch(() => {}));
+        }
+        if (loaders.length > 0) {
+          await Promise.all(loaders);
+        }
+      }
+      const subUnit = (state.units || []).find((u) => Number(u.id) === Number(s.unit_id)) || null;
+      const hasSubBf = s.booking_fee !== null && s.booking_fee !== undefined && s.booking_fee !== '';
+      const subBfAttr = hasSubBf ? String(Number(s.booking_fee)) : '';
+      const initialBfDisplay = hasSubBf ? rp(s.booking_fee) : rp(getSchemeBookingFee(s.payment_method));
 
       const timelineHtml =
         logs.length === 0
@@ -1034,15 +1124,25 @@
                 <input id="rev_buyer_phone" class="input" value="${esc(s.buyer_phone || '')}" />
               </div>
               <div class="field">
-                <label class="field-label" for="rev_payment_method">Cara Bayar</label>
-                <input id="rev_payment_method" class="input" list="bcr-rev-pm-list" value="${esc(s.payment_method || '')}" />
-                <datalist id="bcr-rev-pm-list">
-                  ${PAYMENT_METHODS.map((pm) => `<option value="${esc(pm)}"></option>`).join('')}
-                </datalist>
+                <label class="field-label" for="rev_payment_method">Cara Bayar (Pricelist Unit)</label>
+                <select id="rev_payment_method" class="select" data-orig-pm="${esc(s.payment_method || '')}" data-orig-bf="${esc(subBfAttr)}" onchange="BCR.syncRevisiPrice(${Number(s.unit_id || 0)})">
+                  ${buildUnitPaymentOptions(subUnit, s.payment_method || '')}
+                </select>
               </div>
               <div class="field">
                 <label class="field-label" for="rev_price">Nilai Jual (Rp)</label>
-                <input id="rev_price" class="input" type="number" min="0" value="${Number(s.price || 0)}" />
+                <input id="rev_price" class="input" type="number" min="0" value="${Number(s.price || 0)}" readonly />
+                <div id="rev_price_hint" class="bcr-field-hint">Otomatis sesuai pricelist resmi unit.</div>
+              </div>
+              <div class="field">
+                <label class="field-label" for="rev_booking_fee">Booking Fee (Rp)</label>
+                <input id="rev_booking_fee" class="input" type="text" value="${esc(initialBfDisplay)}" readonly />
+                <div id="rev_bf_hint" class="bcr-field-hint">Otomatis sesuai master Cara Bayar.</div>
+              </div>
+              <div class="field">
+                <label class="field-label" for="rev_komisi_est">Estimasi Total Komisi (SOP)</label>
+                <input id="rev_komisi_est" class="input" type="text" value="-" readonly />
+                <div id="rev_komisi_hint" class="bcr-field-hint">Otomatis sesuai SOP Komisi.</div>
               </div>
               <div class="field">
                 <label class="field-label" for="rev_periode_label">Periode</label>
@@ -1101,8 +1201,8 @@
                 </div>
                 <div class="field">
                   <label class="field-label" for="rs_payment_method">Cara Bayar (Pricelist)</label>
-                  <select id="rs_payment_method" name="payment_method" class="select" required onchange="BCR.syncResubmitPrice(${Number(s.unit_id || 0)})">
-                    ${PAYMENT_METHODS.map((pm) => `<option value="${esc(pm)}" ${pm === s.payment_method ? 'selected' : ''}>${esc(pm)}</option>`).join('')}
+                  <select id="rs_payment_method" name="payment_method" class="select" data-orig-pm="${esc(s.payment_method || '')}" data-orig-bf="${esc(subBfAttr)}" required onchange="BCR.syncResubmitPrice(${Number(s.unit_id || 0)})">
+                    ${buildUnitPaymentOptions(subUnit, s.payment_method || '')}
                   </select>
                 </div>
                 <div class="field">
@@ -1117,7 +1217,18 @@
                 </div>
                 <div class="field">
                   <label class="field-label" for="rs_price">Nilai Jual (Rp)</label>
-                  <input id="rs_price" name="price" class="input" type="number" min="0" value="${Number(s.price || 0)}" required />
+                  <input id="rs_price" name="price" class="input" type="number" min="0" value="${Number(s.price || 0)}" readonly required />
+                  <div id="rs_price_hint" class="bcr-field-hint">Otomatis sesuai pricelist unit.</div>
+                </div>
+                <div class="field">
+                  <label class="field-label" for="rs_booking_fee">Booking Fee (Rp)</label>
+                  <input id="rs_booking_fee" class="input" type="text" value="-" readonly />
+                  <div id="rs_bf_hint" class="bcr-field-hint">Otomatis sesuai Cara Bayar (hanya dapat diubah oleh Admin).</div>
+                </div>
+                <div class="field">
+                  <label class="field-label" for="rs_komisi_est">Estimasi Komisi Sales (SOP)</label>
+                  <input id="rs_komisi_est" class="input" type="text" value="-" readonly />
+                  <div id="rs_komisi_hint" class="bcr-field-hint">Otomatis sesuai SOP Komisi Sales.</div>
                 </div>
                 <div class="field span-2">
                   <label class="field-label" for="rs_sales_note">Catatan Sales (tanggapan revisi)</label>
@@ -1148,6 +1259,13 @@
           <div class="bcr-info-item"><span>Periode</span><b>${esc(s.periode_label || '-')}</b></div>
           <div class="bcr-info-item"><span>Jatuh Tempo</span><b>${esc(s.due_date_note || '-')}</b></div>
           <div class="bcr-info-item"><span>Nilai Jual</span><b>${esc(rp(s.price))}</b></div>
+          <div class="bcr-info-item">
+            <span>Booking Fee</span>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+              <b>${esc(rp(s.booking_fee || 0))}</b>
+              ${cfg.user.isAdmin ? `<button type="button" class="btn btn--ghost btn--sm" onclick="BCR.openEditSubmissionBookingFee(${s.id}, '${esc(s.submission_code)}', ${Number(s.booking_fee || 0)})">Ubah</button>` : ''}
+            </div>
+          </div>
         </div>
         <div>
           <div style="font-weight:600;font-size:13px;margin-bottom:6px">Progres</div>
@@ -1163,14 +1281,71 @@
         </div>`,
         `<button type="button" class="btn btn--ghost" onclick="BCR.printSubmission(${s.id})">Cetak Bukti</button>`
       );
+      if (s.can_revisi) {
+        syncRevisiPrice(s.unit_id);
+      }
+      if (s.can_resubmit) {
+        syncResubmitPrice(s.unit_id);
+      }
     } catch (e) {
       toast(e.message, true);
     }
   }
 
+  async function syncRevisiPrice(unitId) {
+    const pmSel = document.getElementById('rev_payment_method');
+    const priceInput = document.getElementById('rev_price');
+    const hintEl = document.getElementById('rev_price_hint');
+    const bfEl = document.getElementById('rev_booking_fee');
+    const bfHint = document.getElementById('rev_bf_hint');
+    const komEl = document.getElementById('rev_komisi_est');
+    const komHint = document.getElementById('rev_komisi_hint');
+    if (!pmSel || !priceInput) return;
+
+    const unit = (state.units || []).find((u) => Number(u.id) === Number(unitId));
+    const pm = pmSel.value || '';
+    priceInput.readOnly = true;
+    if (!pm) {
+      priceInput.value = '';
+      if (hintEl) hintEl.textContent = 'Pilih skema pembayaran yang tersedia pada unit ini.';
+      if (bfEl) bfEl.value = '-';
+      if (bfHint) bfHint.textContent = 'Otomatis sesuai master Cara Bayar.';
+      if (komEl) komEl.value = '-';
+      if (komHint) komHint.textContent = 'Otomatis sesuai SOP Komisi.';
+      return;
+    }
+    const priceMap = unit && unit.prices && typeof unit.prices === 'object' ? unit.prices : {};
+    const exactPrice = Number(priceMap[pm] || 0) > 0 ? Number(priceMap[pm]) : Number(unit?.base_price || 0);
+    const scheme = getSchemeMeta(pm);
+    const origPm = String(pmSel.dataset.origPm || '').trim();
+    const hasOrigBf = pmSel.dataset.origBf !== undefined && pmSel.dataset.origBf !== '';
+    const masterBf = getSchemeBookingFee(pm);
+    const isSamePm = pm === origPm;
+    const bf = isSamePm && hasOrigBf ? Number(pmSel.dataset.origBf) : masterBf;
+
+    priceInput.value = exactPrice;
+    if (hintEl) hintEl.textContent = `Otomatis sesuai pricelist ${pm}: ${rp(exactPrice)}`;
+    if (bfEl) bfEl.value = rp(bf);
+    if (bfHint) {
+      bfHint.textContent = isSamePm && hasOrigBf && bf !== masterBf
+        ? 'Sesuai Booking Fee aktual pengajuan (diatur oleh Admin).'
+        : scheme && scheme.notes
+          ? `${scheme.notes}.`
+          : 'Otomatis sesuai master Cara Bayar.';
+    }
+    const preview = calcCommissionPreview(exactPrice, null);
+    if (komEl) komEl.value = exactPrice > 0 ? rp(preview.total) : '-';
+    if (komHint) komHint.textContent = exactPrice > 0 ? preview.label : 'Otomatis sesuai SOP Komisi.';
+  }
+
   async function syncResubmitPrice(unitId) {
     const pmSel = document.getElementById('rs_payment_method');
     const priceInput = document.getElementById('rs_price');
+    const hintEl = document.getElementById('rs_price_hint');
+    const bfEl = document.getElementById('rs_booking_fee');
+    const bfHint = document.getElementById('rs_bf_hint');
+    const komEl = document.getElementById('rs_komisi_est');
+    const komHint = document.getElementById('rs_komisi_hint');
     if (!pmSel || !priceInput) return;
     if (!state.units || state.units.length === 0) {
       try {
@@ -1182,14 +1357,38 @@
     }
     const unit = state.units.find((u) => Number(u.id) === Number(unitId));
     const pm = pmSel.value || '';
-    const priceMap = unit && unit.prices && typeof unit.prices === 'object' ? unit.prices : {};
-    const exactPrice = pm && Number(priceMap[pm] || 0) > 0 ? Number(priceMap[pm]) : 0;
-    if (exactPrice > 0) {
-      priceInput.value = exactPrice;
-      priceInput.readOnly = true;
-    } else {
-      priceInput.readOnly = false;
+    priceInput.readOnly = true;
+    if (!pm) {
+      priceInput.value = '';
+      if (hintEl) hintEl.textContent = 'Pilih skema pembayaran terlebih dahulu untuk menampilkan harga.';
+      if (bfEl) bfEl.value = '-';
+      if (bfHint) bfHint.textContent = 'Otomatis sesuai Cara Bayar (hanya dapat diubah oleh Admin).';
+      if (komEl) komEl.value = '-';
+      if (komHint) komHint.textContent = 'Otomatis sesuai SOP Komisi Sales.';
+      return;
     }
+    const priceMap = unit && unit.prices && typeof unit.prices === 'object' ? unit.prices : {};
+    const exactPrice = Number(priceMap[pm] || 0) > 0 ? Number(priceMap[pm]) : Number(unit?.base_price || 0);
+    const scheme = getSchemeMeta(pm);
+    const origPm = String(pmSel.dataset.origPm || '').trim();
+    const hasOrigBf = pmSel.dataset.origBf !== undefined && pmSel.dataset.origBf !== '';
+    const masterBf = getSchemeBookingFee(pm);
+    const isSamePm = pm === origPm;
+    const bf = isSamePm && hasOrigBf ? Number(pmSel.dataset.origBf) : masterBf;
+
+    priceInput.value = exactPrice;
+    if (hintEl) hintEl.textContent = `Otomatis sesuai pricelist ${pm}: ${rp(exactPrice)}`;
+    if (bfEl) bfEl.value = rp(bf);
+    if (bfHint) {
+      bfHint.textContent = isSamePm && hasOrigBf && bf !== masterBf
+        ? 'Sesuai Booking Fee pengajuan saat ini (hanya dapat diubah oleh Admin).'
+        : scheme && scheme.notes
+          ? `${scheme.notes} (hanya dapat diubah oleh Admin).`
+          : 'Otomatis sesuai Cara Bayar (hanya dapat diubah oleh Admin).';
+    }
+    const preview = calcCommissionPreview(exactPrice, 'Sales');
+    if (komEl) komEl.value = exactPrice > 0 ? rp(preview.total) : '-';
+    if (komHint) komHint.textContent = exactPrice > 0 ? preview.label : 'Otomatis sesuai SOP Komisi Sales.';
   }
 
   async function submitResubmit(e, id) {
@@ -1231,10 +1430,15 @@
     }
     const payload = { decision, note };
     if (decision === 'revisi') {
+      const revPm = (document.getElementById('rev_payment_method')?.value || '').trim();
+      if (!revPm) {
+        toast('Pilih skema Cara Bayar yang valid untuk unit ini.', true);
+        document.getElementById('rev_payment_method')?.focus();
+        return;
+      }
       payload.buyer_name = (document.getElementById('rev_buyer_name')?.value || '').trim();
       payload.buyer_phone = (document.getElementById('rev_buyer_phone')?.value || '').trim();
-      payload.payment_method = (document.getElementById('rev_payment_method')?.value || '').trim();
-      payload.price = Number(document.getElementById('rev_price')?.value || 0);
+      payload.payment_method = revPm;
       payload.periode_label = (document.getElementById('rev_periode_label')?.value || '').trim();
       payload.due_date_note = formatDueDateNote(document.getElementById('rev_due_date_note')?.value || '');
     }
@@ -1251,22 +1455,200 @@
     }
   }
 
+  function openEditSubmissionBookingFee(id, code, currentFee) {
+    openModal(
+      `Ubah Booking Fee ${code}`,
+      `
+      <form id="sub-bf-form" onsubmit="BCR.submitEditSubmissionBookingFee(event, ${id})">
+        <div class="field">
+          <label class="field-label" for="edit_sub_bf">Booking Fee (Rp)<span class="bcr-req" aria-hidden="true">*</span></label>
+          <input id="edit_sub_bf" name="booking_fee" class="input" type="number" min="0" value="${Number(currentFee || 0)}" required />
+          <div class="bcr-field-hint">Hanya Admin yang dapat mengubah nominal Booking Fee pengajuan.</div>
+        </div>
+      </form>`,
+      `
+      <button type="button" class="btn btn--ghost" onclick="BCR.openSubmissionDetail(${id})">Batal</button>
+      <button type="submit" form="sub-bf-form" class="btn btn--primary">Simpan</button>`
+    );
+  }
+
+  async function submitEditSubmissionBookingFee(e, id) {
+    e.preventDefault();
+    const fee = Number(e.target.booking_fee.value || 0);
+    try {
+      const data = await api(`/api/submissions/${id}/booking-fee`, {
+        method: 'POST',
+        body: JSON.stringify({ booking_fee: fee }),
+      });
+      toast(data.message || 'Booking Fee berhasil diperbarui.');
+      await openSubmissionDetail(id);
+      if (cfg.activePage === 'pengajuan') loadSubmissions();
+    } catch (err) {
+      toast(err.message, true);
+    }
+  }
+
   // ------------------------------------------------------------------
   // MASTER STOK RUMAH
   // ------------------------------------------------------------------
   async function loadUnits() {
     try {
-      const [unitData, commData] = await Promise.all([
+      const [unitData, commData, schemeData] = await Promise.all([
         api('/api/units'),
-        api('/api/settings/commission').catch(() => ({ rate_pct: state.commissionRatePct ?? 1.5 })),
+        api('/api/settings/commission').catch(() => ({ rate_pct: state.commissionRatePct ?? 1.5, rules: state.commissionRules || [] })),
+        api('/api/payment-schemes').catch(() => ({ schemes: state.paymentSchemes || [] })),
       ]);
       if (commData && commData.rate_pct !== undefined) {
         state.commissionRatePct = Number(commData.rate_pct);
       }
+      if (commData && Array.isArray(commData.rules)) {
+        state.commissionRules = commData.rules;
+      }
+      if (schemeData && Array.isArray(schemeData.schemes)) {
+        state.paymentSchemes = schemeData.schemes;
+      }
       state.units = unitData.units || [];
+      state.rekapBlok = unitData.rekap_blok || [];
       renderUnits();
+      renderRekapBlok();
     } catch (e) {
       toast(e.message, true);
+    }
+  }
+
+  function renderRekapBlok() {
+    const tbody = document.getElementById('rekap-blok-tbody');
+    const tfoot = document.getElementById('rekap-blok-tfoot');
+    const badge = document.getElementById('rekap-blok-badge');
+    if (!tbody || !tfoot) return;
+
+    const list = state.rekapBlok || [];
+    if (list.length === 0) {
+      tbody.innerHTML = `<tr><td colspan="11" class="bcr-empty">Data rekap blok belum tersedia.</td></tr>`;
+      tfoot.innerHTML = '';
+      return;
+    }
+
+    let sumStd = 0;
+    let sumSdt = 0;
+    let sumSp = 0;
+    let sumMaster = 0;
+    let sumAvail = 0;
+    let sumHold = 0;
+    let sumOther = 0;
+
+    tbody.innerHTML = list
+      .map((b) => {
+        const other = Number(b.pending_count || 0) + Number(b.sold_count || 0);
+        sumStd += Number(b.std_siteplan || 0);
+        sumSdt += Number(b.sdt_siteplan || 0);
+        sumSp += Number(b.total_siteplan || 0);
+        sumMaster += Number(b.master_count || 0);
+        sumAvail += Number(b.avail_count || 0);
+        sumHold += Number(b.hold_count || 0);
+        sumOther += other;
+        const diff = Number(b.diff || 0);
+        const diffHtml = diff === 0
+          ? `<span class="badge success">0</span>`
+          : `<span class="badge danger">${esc(diff)}</span>`;
+        return `
+          <tr class="bcr-clickable-row" onclick="BCR.filterByBlock('${esc(b.block)}')" title="Klik untuk sorot Blok ${esc(b.block)}">
+            <td>${esc(b.no)}</td>
+            <td><strong>${esc(b.block)}</strong></td>
+            <td><span class="bcr-mono">${esc(b.building_type)}</span></td>
+            <td style="text-align:end">${esc(b.std_siteplan)}</td>
+            <td style="text-align:end">${esc(b.sdt_siteplan)}</td>
+            <td style="text-align:end;font-weight:600">${esc(b.total_siteplan)}</td>
+            <td style="text-align:end;font-weight:600">${esc(b.master_count)}</td>
+            <td style="text-align:end" class="bcr-txt-ok">${esc(b.avail_count)}</td>
+            <td style="text-align:end" class="bcr-txt-warn">${esc(b.hold_count)}</td>
+            <td style="text-align:end">${esc(other)}</td>
+            <td style="text-align:end">${diffHtml}</td>
+          </tr>`;
+      })
+      .join('');
+
+    const totalDiff = sumSp - sumMaster;
+    tfoot.innerHTML = `
+      <tr class="bcr-rekap-total">
+        <td colspan="3">TOTAL (${list.length} blok)</td>
+        <td style="text-align:end">${sumStd}</td>
+        <td style="text-align:end">${sumSdt}</td>
+        <td style="text-align:end">${sumSp}</td>
+        <td style="text-align:end">${sumMaster}</td>
+        <td style="text-align:end">${sumAvail}</td>
+        <td style="text-align:end">${sumHold}</td>
+        <td style="text-align:end">${sumOther}</td>
+        <td style="text-align:end">${totalDiff === 0 ? '<span class="badge success">0</span>' : esc(totalDiff)}</td>
+      </tr>`;
+
+    if (badge) {
+      badge.textContent = `Siteplan: ${sumSp} unit (${sumStd} STD + ${sumSdt} SDT) · Selisih ${totalDiff}`;
+    }
+  }
+
+  function filterByBlock(block) {
+    const q = document.getElementById('unit-search');
+    if (!q) return;
+    const cur = q.value.trim().toUpperCase();
+    q.value = cur === String(block).toUpperCase() ? '' : String(block);
+    onUnitSearch();
+    document.getElementById('mp-viewport')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+
+  async function openBookingFeeModal() {
+    try {
+      const data = await api('/api/payment-schemes');
+      state.paymentSchemes = data.schemes || [];
+      const rowsHtml = state.paymentSchemes
+        .map(
+          (s) => `
+          <tr>
+            <td><strong>${esc(s.name)}</strong><div class="bcr-field-hint">${esc(s.notes || '-')}</div></td>
+            <td style="text-align:end;width:190px">
+              <input type="number" min="0" step="100000" class="input bcr-bf-scheme-input" data-id="${s.id}" aria-label="Booking Fee ${esc(s.name)}" value="${Number(s.booking_fee || 0)}" required />
+            </td>
+          </tr>`
+        )
+        .join('');
+
+      openModal(
+        'Atur Booking Fee per Cara Bayar',
+        `
+        <form id="bf-schemes-form" onsubmit="BCR.submitBookingFees(event)">
+          <div class="bcr-field-hint" style="margin-bottom:10px">Nominal Booking Fee otomatis diterapkan saat Sales memilih skema Cara Bayar. Hanya Admin yang dapat mengubahnya.</div>
+          <div class="table-scroll" style="max-height:360px;overflow-y:auto">
+            <table class="table">
+              <thead><tr><th>Cara Bayar &amp; Ketentuan</th><th style="text-align:end">Booking Fee (Rp)</th></tr></thead>
+              <tbody>${rowsHtml || '<tr><td colspan="2" class="bcr-empty">Belum ada data Cara Bayar.</td></tr>'}</tbody>
+            </table>
+          </div>
+        </form>`,
+        `
+        <button type="button" class="btn btn--ghost" onclick="BCR.closeModal()">Batal</button>
+        <button type="submit" form="bf-schemes-form" class="btn btn--primary">Simpan Booking Fee</button>`
+      );
+    } catch (e) {
+      toast(e.message, true);
+    }
+  }
+
+  async function submitBookingFees(e) {
+    e.preventDefault();
+    const schemes = [];
+    e.target.querySelectorAll('.bcr-bf-scheme-input').forEach((inp) => {
+      schemes.push({ id: Number(inp.dataset.id), booking_fee: Number(inp.value || 0) });
+    });
+    try {
+      const data = await api('/api/payment-schemes/booking-fees', {
+        method: 'POST',
+        body: JSON.stringify({ schemes }),
+      });
+      if (Array.isArray(data.schemes)) state.paymentSchemes = data.schemes;
+      closeModal();
+      toast(data.message || 'Booking Fee Cara Bayar berhasil diperbarui.');
+    } catch (err) {
+      toast(err.message, true);
     }
   }
 
@@ -1476,8 +1858,8 @@
     setTxt('cnt-sold', sold);
     setTxt('cnt-total', allUnits.length);
 
-    // Group all units into the EXACT 13 real blocks from CETAK MASTERPLAN 60x40.pdf + Rekap Data Penjualan.xlsx
-    const keys = ['A1', 'A2', 'A3', 'B1', 'B2', 'B3', 'C1', 'C2', 'C3', 'E', 'D2', 'D3', 'D4'];
+    // Group all units into the EXACT 14 real blocks from Master Pricelist BCR.xlsx (236 units including D1 & RUKO)
+    const keys = ['A1', 'A2', 'A3', 'B1', 'B2', 'B3', 'C1', 'C2', 'C3', 'D1', 'D2', 'D3', 'D4', 'RUKO'];
     const buckets = {};
     const maps = {};
     keys.forEach((k) => { buckets[k] = []; maps[k] = new Map(); });
@@ -1494,20 +1876,21 @@
       return buckets[block].map((u) => shortNo(u.code, block)).filter((n) => !known.has(n));
     };
 
-    // Exact lot order directly from CETAK MASTERPLAN 60x40.pdf Stream 7 (x,y) coordinates
+    // Exact lot order directly from Master Pricelist BCR.xlsx + Siteplan
+    const rukoRow = ['1','2','3','4'];
     const a1Row   = ['1','2','3','4','5','6','7','8'];
     const a2Col   = ['8','7','6','5','4','3','2','1'];
     const a3Col1  = ['8','7','6','5','4','3','2','1'];
     const a3Col2  = ['16','15','14','12A','12','11','10','9'];
 
-    const b1Top   = ['1','2','3','4','5','6','7','8','9','10','11','12','12A','14','15','16'];
+    const b1Top   = ['1','2','3','4','5','6','7','8','9','10','11','12','13','14','15','16'];
     const b1Bot   = ['32','31','30','29','28','27','26','25','24','23','22','21','20','19','18','17'];
 
     const b2Top   = ['1','2','3','4','5','6','7','8','9','10','11','12','12A','14','15'];
     const b2Bot   = ['30','29','28','27','26','25','24','23','22','21','20','19','18','17','16'];
 
     const b3Top   = ['32','31','30','29','28','27','26','25','24','23','22','21','20','19','18','17'];
-    const b3Bot   = ['1','2','3','4','5','6','7','8','9','10','11','12','12A','14','15','16'];
+    const b3Bot   = ['1','2','3','4','5','6','7','8','9','10','11','12','13','14','15','16'];
 
     const c1Row   = ['12','11','10','9','8','7','6','5','4','3','2','1'];
 
@@ -1517,25 +1900,31 @@
     const c3Top   = ['11','10','9','8','7','6','5','4','3','2','1'];
     const c3Bot   = ['22','21','20','19','18','17','16','15','14','12A','12'];
 
-    const eTop    = ['1','2'];
-    const eVert   = ['3','4','5','6','7','8','9'];
+    const d1Top   = ['1','2'];
+    const d1Vert  = ['3','4','5','6','7','8','9'];
 
     const d2Top   = ['1','2','3','4','5','6','7','8','8A','8B'];
     const d2Bot   = ['9','10','11','12','12A','14','15','16'];
 
     const d3Top   = ['1','2','3','4','5','6','7','8'];
-    const d3Bot   = ['9','10','11','12','12A','14','14A','15','16'];
+    const d3Bot   = ['9','10','11','12','12A','14','15','16','17'];
 
     const d4Top   = ['1','2','3','4'];
     const d4Bot   = ['5','6','7','8'];
 
+    const rukoItems = rukoRow.map((n) => maps.RUKO.get(n)).filter(Boolean)
+      .concat(extraFor('RUKO', rukoRow).map((n) => maps.RUKO.get(n)));
+
     const a1Items = a1Row.map((n) => maps.A1.get(n)).filter(Boolean)
       .concat(extraFor('A1', a1Row).map((n) => maps.A1.get(n)));
 
-    const eTopItems  = eTop.map((n) => maps.E.get(n)).filter(Boolean);
-    const eVertItems = eVert.map((n) => maps.E.get(n)).filter(Boolean)
-      .concat(extraFor('E', [...eTop, ...eVert]).map((n) => maps.E.get(n)));
+    const d1TopItems  = d1Top.map((n) => maps.D1.get(n)).filter(Boolean);
+    const d1VertItems = d1Vert.map((n) => maps.D1.get(n)).filter(Boolean)
+      .concat(extraFor('D1', [...d1Top, ...d1Vert]).map((n) => maps.D1.get(n)));
 
+    const rukoHeadAdd = cfg.user.isAdmin
+      ? `<button type="button" class="bcr-lot-add-sm" onclick="BCR.openUnitForm(null, 'RUKO')" title="Tambah unit Ruko">+</button>`
+      : '';
     const a1HeadAdd = cfg.user.isAdmin
       ? `<button type="button" class="bcr-lot-add-sm" onclick="BCR.openUnitForm(null, 'A1')" title="Tambah unit di Blok A1">+</button>`
       : '';
@@ -1543,20 +1932,25 @@
     board.innerHTML = `
       <div class="bcr-mp-top-road">
         <span>Jl. Betet</span>
-        <span>Masterplan Bumi Citra Regency &middot; Total ${allUnits.length} Unit</span>
+        <span>Masterplan Bumi Citra Regency &middot; Total ${allUnits.length} Unit (14 Blok)</span>
       </div>
 
       <div class="bcr-mp-grid">
-        <!-- Upper-right wing: [Ruko + A1 (1-8 horiz) + A2 (8->1 vert) | ROW 6.5 | A3 (8->1 & 16->9 vert)] (col 4) | ROW 6.5 (col 5, aligns with ROW 7!) -->
+        <!-- Upper-right wing: [Ruko (1-4) + A1 (1-8 horiz) + A2 (8->1 vert) | ROW 6.5 | A3 (8->1 & 16->9 vert)] -->
         <div class="bcr-mp-empty"></div>
         <div class="bcr-mp-empty"></div>
         <div class="bcr-mp-road-fill is-v"><span>Akses</span></div>
         <div class="bcr-mp-wing-row">
           <div class="bcr-mp-wing-left">
             <div class="bcr-mp-gate-strip">
-              <div class="bcr-gate-box">Gerbang / Ruko</div>
+              <div class="bcr-ruko-box">
+                <div class="bcr-mp-parcel-head"><strong>Ruko (1-4)</strong>${rukoHeadAdd}</div>
+                <div class="bcr-ruko-tiles">
+                  ${rukoItems.map((u) => lotTileHtml(u, 'RUKO', filteredIds)).join('')}
+                </div>
+              </div>
               <div class="bcr-a1-wrap">
-                <div class="bcr-mp-parcel-head"><strong>Blok A1 (1–8)</strong>${a1HeadAdd}</div>
+                <div class="bcr-mp-parcel-head"><strong>Blok A1 (1-8)</strong>${a1HeadAdd}</div>
                 <div class="bcr-ruko-strip">
                   ${a1Items.map((u) => lotTileHtml(u, 'A1', filteredIds)).join('')}
                 </div>
@@ -1634,24 +2028,24 @@
         <div class="bcr-mp-road-fill is-sub" style="height:24px"></div>
         <div class="bcr-mp-empty"></div>
 
-        <!-- Lower Tail: left = SARANA 2 + E (1-2 horiz, 3-9 vert) + SARANA 3 (below 9!) | ROW 9 | right = D2 / D3 / D4 -->
+        <!-- Lower Tail: left = SARANA 2 + D1 (1-2 horiz, 3-9 vert) + SARANA 3 | ROW 9 | right = D2 / D3 / D4 -->
         <div class="bcr-mp-empty"></div>
         <div class="bcr-c4-area">
           <div class="bcr-c4-side">
             <div class="bcr-park-chip is-s2">SARANA 2</div>
           </div>
           <div class="bcr-c4-strip">
-            <div class="bcr-mp-parcel-head" style="width:100%;justify-content:flex-end;gap:6px"><strong>Blok E</strong><span>${buckets.E.length}</span></div>
-            <div class="bcr-lot-row">${eTopItems.map((u) => lotTileHtml(u, 'E', filteredIds)).join('')}</div>
-            <div class="bcr-lot-col" style="width:30px">${eVertItems.map((u) => lotTileHtml(u, 'E', filteredIds)).join('')}${renderAddTile('E')}</div>
+            <div class="bcr-mp-parcel-head" style="width:100%;justify-content:flex-end;gap:6px"><strong>Blok D1</strong><span>${buckets.D1.length}</span></div>
+            <div class="bcr-lot-row">${d1TopItems.map((u) => lotTileHtml(u, 'D1', filteredIds)).join('')}</div>
+            <div class="bcr-lot-col" style="width:30px">${d1VertItems.map((u) => lotTileHtml(u, 'D1', filteredIds)).join('')}${renderAddTile('D1')}</div>
             <div class="bcr-park-chip is-s3">SARANA 3</div>
           </div>
         </div>
         <div class="bcr-mp-road-fill is-v"><span>ROW 9</span></div>
         <div class="bcr-mp-tail-stack">
-          <div class="bcr-mp-tail-s1">${renderHorizontalByList('D2', 'Blok D2 (1–8B / 9–16)', maps.D2, d2Top, d2Bot, filteredIds, extraFor('D2', [...d2Top, ...d2Bot]))}</div>
+          <div class="bcr-mp-tail-s1">${renderHorizontalByList('D2', 'Blok D2 (1-8B / 9-16)', maps.D2, d2Top, d2Bot, filteredIds, extraFor('D2', [...d2Top, ...d2Bot]))}</div>
           <div class="bcr-mp-road-h bcr-mp-tail-s1">ROW 6.5</div>
-          <div class="bcr-mp-tail-s2">${renderHorizontalByList('D3', 'Blok D3 (1–8 / 9–16)', maps.D3, d3Top, d3Bot, filteredIds, extraFor('D3', [...d3Top, ...d3Bot]))}</div>
+          <div class="bcr-mp-tail-s2">${renderHorizontalByList('D3', 'Blok D3 (1-8 / 9-17)', maps.D3, d3Top, d3Bot, filteredIds, extraFor('D3', [...d3Top, ...d3Bot]))}</div>
           <div class="bcr-mp-road-h bcr-mp-tail-s2">ROW 6.5</div>
           <div class="bcr-mp-tail-s3">${renderHorizontalByList('D4', 'Blok D4 (1–4 / 5–8)', maps.D4, d4Top, d4Bot, filteredIds, extraFor('D4', [...d4Top, ...d4Bot]))}</div>
           <div class="bcr-mp-road-h bcr-mp-tail-s3" style="border-radius:0 0 6px 0">ROW 6.5</div>
@@ -1705,10 +2099,11 @@
           <div style="font-weight:600;font-size:12.5px;margin-bottom:6px">Daftar Harga Pricelist${canPickPrice ? ' (klik untuk pilih skema)' : ''}</div>
           <div class="table-scroll" style="max-height:220px;overflow-y:auto">
             <table class="table" style="font-size:12px">
-              <thead><tr><th>Skema Pembayaran</th><th style="text-align:end">Harga</th>${canPickPrice ? '<th style="text-align:end">Aksi</th>' : ''}</tr></thead>
+              <thead><tr><th>Skema Pembayaran</th><th style="text-align:end">Booking Fee</th><th style="text-align:end">Harga</th>${canPickPrice ? '<th style="text-align:end">Aksi</th>' : ''}</tr></thead>
               <tbody>${priceEntries.map(([k, v]) => `
                 <tr${canPickPrice ? ` class="bcr-clickable-row" data-unit-id="${u.id}" data-pm="${esc(k)}" onclick="BCR.openNewSubmission(Number(this.dataset.unitId), this.dataset.pm)"` : ''}>
                   <td>${esc(k)}</td>
+                  <td style="text-align:end;color:var(--t-muted)">${esc(rp(getSchemeBookingFee(k)))}</td>
                   <td style="text-align:end;font-weight:600">${esc(rp(v))}</td>
                   ${canPickPrice ? `<td style="text-align:end"><button type="button" class="btn btn--primary btn--sm" data-unit-id="${u.id}" data-pm="${esc(k)}" onclick="event.stopPropagation();BCR.openNewSubmission(Number(this.dataset.unitId), this.dataset.pm)">Pilih</button></td>` : ''}
                 </tr>`).join('')}</tbody>
@@ -1822,8 +2217,8 @@
           <div class="field">
             <label class="field-label" for="u_block">Blok pada Denah<span class="bcr-req" aria-hidden="true">*</span></label>
             <select id="u_block" name="block" class="select" required>
-              ${['A1','A2','A3','B1','B2','B3','C1','C2','C3','D2','D3','D4','E']
-                .map((b) => `<option value="${b}" ${blockVal === b ? 'selected' : ''}>Blok ${b}</option>`)
+              ${['D1','D2','D3','D4','C1','C2','C3','B1','B2','B3','A1','A2','A3','RUKO']
+                .map((b) => `<option value="${b}" ${blockVal === b ? 'selected' : ''}>${b === 'RUKO' ? 'Ruko' : 'Blok ' + b}</option>`)
                 .join('')}
             </select>
           </div>
@@ -2301,7 +2696,8 @@
               <td class="lbl">Jatuh Tempo</td><td class="val">${esc(s.due_date_note || '-')}</td>
             </tr>
             <tr>
-              <td class="lbl">Nilai Jual</td><td class="val" colspan="3">${esc(rp(s.price))}</td>
+              <td class="lbl">Nilai Jual</td><td class="val">${esc(rp(s.price))}</td>
+              <td class="lbl">Booking Fee</td><td class="val">${esc(rp(s.booking_fee || 0))}</td>
             </tr>
           </table>
 
@@ -2399,8 +2795,9 @@
       if (data.rate_pct !== undefined) {
         state.commissionRatePct = Number(data.rate_pct);
       }
-      const lbl = document.getElementById('rekap-commission-label');
-      if (lbl) lbl.textContent = `${fmtPct(state.commissionRatePct)}%`;
+      if (Array.isArray(data.rules)) {
+        state.commissionRules = data.rules;
+      }
       state.rekapRows = data.rows || [];
       state.rekapMonths = data.months || [];
       state.rekapPage = 1;
@@ -2410,38 +2807,222 @@
     }
   }
 
-  function openCommissionModal() {
+  async function openCommissionModal(editRuleId = null) {
+    try {
+      const data = await api('/api/settings/commission');
+      state.commissionRules = data.rules || [];
+      if (data.rate_pct !== undefined) state.commissionRatePct = Number(data.rate_pct);
+    } catch (e) {
+      toast(e.message, true);
+      return;
+    }
+
+    const editRule = editRuleId ? (state.commissionRules || []).find((r) => Number(r.id) === Number(editRuleId)) : null;
+    const rulesRows = (state.commissionRules || []).length === 0
+      ? `<tr><td colspan="4" class="bcr-empty">Belum ada komponen komisi. Tambahkan komponen di bawah.</td></tr>`
+      : (state.commissionRules || [])
+          .map((r) => {
+            const valLabel = r.calc_type === 'percent' ? `${fmtPct(r.value)}%` : rp(r.value);
+            return `
+              <tr>
+                <td><strong>${esc(r.name)}</strong></td>
+                <td><span class="badge">${esc(r.recipient_role)}</span></td>
+                <td style="text-align:end;font-weight:600">${esc(valLabel)}</td>
+                <td style="text-align:end">
+                  <div class="bcr-row-actions">
+                    <button type="button" class="btn btn--ghost btn--sm" onclick="BCR.openCommissionModal(${r.id})">Edit</button>
+                    <button type="button" class="btn btn--soft-danger btn--sm" onclick="BCR.deleteCommissionRule(${r.id}, '${esc(r.name)}')">Hapus</button>
+                  </div>
+                </td>
+              </tr>`;
+          })
+          .join('');
+
     openModal(
-      'Atur Persentase Komisi',
+      'Kelola Komponen Komisi (SOP)',
       `
-      <form id="commission-form" onsubmit="BCR.submitCommissionRate(event)">
-        <div class="field">
-          <label class="field-label" for="comm_rate_pct">Persentase Komisi Sales (%)<span class="bcr-req" aria-hidden="true">*</span></label>
-          <input id="comm_rate_pct" name="rate_pct" class="input" type="number" step="0.01" min="0" max="100" value="${Number(state.commissionRatePct ?? 1.5)}" required />
-          <div class="bcr-field-hint">Berlaku otomatis untuk kolom Komisi di Rekap Data Penjualan dan halaman Komisi Saya (Sales).</div>
+      <div class="bcr-field-hint" style="margin-bottom:10px">Perubahan komponen komisi berlaku untuk pengajuan baru. Transaksi yang sudah Disetujui Direksi atau dicairkan tetap menyimpan nominal historisnya.</div>
+      <div class="table-scroll" style="max-height:220px;overflow-y:auto;margin-bottom:14px">
+        <table class="table">
+          <thead><tr><th>Komponen</th><th>Penerima</th><th style="text-align:end">Nilai</th><th style="text-align:end">Aksi</th></tr></thead>
+          <tbody>${rulesRows}</tbody>
+        </table>
+      </div>
+      <form id="commission-rule-form" onsubmit="BCR.submitCommissionRule(event, ${editRule ? editRule.id : 'null'})" style="padding:12px;border:1px solid var(--border);border-radius:10px;background:var(--bg-hover)">
+        <div style="font-weight:600;font-size:13px;margin-bottom:8px">${editRule ? 'Edit Komponen: ' + esc(editRule.name) : 'Tambah Komponen Komisi Baru'}</div>
+        <div class="form-grid">
+          <div class="field span-2">
+            <label class="field-label" for="cr_name">Nama Komponen<span class="bcr-req" aria-hidden="true">*</span></label>
+            <input id="cr_name" name="name" class="input" value="${esc(editRule?.name || '')}" placeholder="Contoh: Reward Bulanan / Closing Fee Sales" required />
+          </div>
+          <div class="field">
+            <label class="field-label" for="cr_role">Penerima<span class="bcr-req" aria-hidden="true">*</span></label>
+            <select id="cr_role" name="recipient_role" class="select" required>
+              <option value="Sales" ${(editRule?.recipient_role || 'Sales') === 'Sales' ? 'selected' : ''}>Sales</option>
+              <option value="SM" ${editRule?.recipient_role === 'SM' ? 'selected' : ''}>Sales Manager (SM)</option>
+              <option value="Lainnya" ${editRule?.recipient_role === 'Lainnya' ? 'selected' : ''}>Lainnya</option>
+            </select>
+          </div>
+          <div class="field">
+            <label class="field-label" for="cr_type">Tipe Hitung<span class="bcr-req" aria-hidden="true">*</span></label>
+            <select id="cr_type" name="calc_type" class="select" required>
+              <option value="fixed" ${(editRule?.calc_type || 'fixed') === 'fixed' ? 'selected' : ''}>Nominal Tetap (Rp)</option>
+              <option value="percent" ${editRule?.calc_type === 'percent' ? 'selected' : ''}>Persentase Harga (%)</option>
+            </select>
+          </div>
+          <div class="field span-2">
+            <label class="field-label" for="cr_value">Nilai (Rp atau %)<span class="bcr-req" aria-hidden="true">*</span></label>
+            <input id="cr_value" name="value" class="input" type="number" step="0.01" min="0" value="${editRule ? Number(editRule.value || 0) : ''}" placeholder="Contoh: 3000000 atau 1.5" required />
+          </div>
+        </div>
+        <div class="form-actions" style="margin-top:10px">
+          ${editRule ? `<button type="button" class="btn btn--ghost btn--sm" onclick="BCR.openCommissionModal()">Batal Edit</button>` : ''}
+          <button type="submit" class="btn btn--primary btn--sm">${editRule ? 'Simpan Perubahan' : 'Tambah Komponen'}</button>
         </div>
       </form>`,
-      `
-      <button type="button" class="btn btn--ghost" onclick="BCR.closeModal()">Batal</button>
-      <button type="submit" form="commission-form" class="btn btn--primary">Simpan</button>`
+      `<button type="button" class="btn btn--ghost" onclick="BCR.closeModal()">Tutup</button>`
     );
   }
 
-  async function submitCommissionRate(e) {
+  async function submitCommissionRule(e, id = null) {
     e.preventDefault();
-    const rate = Number(e.target.rate_pct.value);
+    const f = e.target;
     try {
-      const data = await api('/api/settings/commission', {
-        method: 'POST',
-        body: JSON.stringify({ rate_pct: rate }),
+      const data = await api(id ? `/api/settings/commission/rules/${id}` : '/api/settings/commission/rules', {
+        method: id ? 'PUT' : 'POST',
+        body: JSON.stringify({
+          name: f.name.value.trim(),
+          recipient_role: f.recipient_role.value,
+          calc_type: f.calc_type.value,
+          value: Number(f.value.value || 0),
+        }),
       });
-      state.commissionRatePct = Number(data.rate_pct);
-      closeModal();
-      toast(data.message || 'Persentase komisi berhasil diperbarui.');
+      state.commissionRules = data.rules || [];
+      toast(data.message || 'Komponen komisi berhasil disimpan.');
+      await openCommissionModal();
       refreshCurrentPage();
     } catch (err) {
       toast(err.message, true);
     }
+  }
+
+  async function deleteCommissionRule(id, name) {
+    if (!confirm(`Hapus komponen komisi "${name}"?`)) return;
+    try {
+      const data = await api(`/api/settings/commission/rules/${id}`, { method: 'DELETE' });
+      state.commissionRules = data.rules || [];
+      toast(data.message || 'Komponen komisi berhasil dihapus.');
+      await openCommissionModal();
+      refreshCurrentPage();
+    } catch (err) {
+      toast(err.message, true);
+    }
+  }
+
+  function openCustomKomisiModal(subId) {
+    const r = (state.finKomisiRows || []).find((x) => Number(x.id) === Number(subId));
+    if (!r) return;
+    const items = r.komisi_items || [];
+    const rowsHtml = items.length === 0
+      ? `<tr><td colspan="4" class="bcr-empty">Belum ada rincian komisi.</td></tr>`
+      : items
+          .map((it, idx) => `
+            <tr>
+              <td><strong>${esc(it.name)}</strong>${it.calc_type === 'percent' ? ` (${esc(fmtPct(it.value))}%)` : ''}</td>
+              <td><span class="badge">${esc(it.recipient_role || 'Sales')}</span></td>
+              <td style="text-align:end;font-weight:600">${esc(rp(it.amount))}</td>
+              <td style="text-align:end">
+                <button type="button" class="btn btn--soft-danger btn--sm" onclick="BCR.deleteCustomKomisiItem(${r.id}, ${idx})">Hapus</button>
+              </td>
+            </tr>`)
+          .join('');
+
+    openModal(
+      `Atur Item & Reward Komisi: ${r.submission_code}`,
+      `
+      <div class="bcr-info-grid" style="margin-bottom:12px">
+        <div class="bcr-info-item"><span>Sales</span><b>${esc(r.sales_name)}</b></div>
+        <div class="bcr-info-item"><span>Unit</span><b>${esc(r.unit_code)}</b></div>
+        <div class="bcr-info-item"><span>Nilai Jual</span><b>${esc(rp(r.price))}</b></div>
+        <div class="bcr-info-item"><span>Total Komisi</span><b class="bcr-txt-ok">${esc(rp(r.komisi))}</b></div>
+      </div>
+      <div class="table-scroll" style="max-height:200px;overflow-y:auto;margin-bottom:14px">
+        <table class="table">
+          <thead><tr><th>Item Komisi / Reward</th><th>Penerima</th><th style="text-align:end">Nominal</th><th style="text-align:end">Aksi</th></tr></thead>
+          <tbody>${rowsHtml}</tbody>
+        </table>
+      </div>
+      <form id="custom-komisi-form" onsubmit="BCR.submitCustomKomisiItem(event, ${r.id})" style="padding:12px;border:1px solid var(--border);border-radius:10px;background:var(--bg-hover)">
+        <div style="font-weight:600;font-size:13px;margin-bottom:8px">Tambah Item / Reward Custom</div>
+        <div class="form-grid">
+          <div class="field span-2">
+            <label class="field-label" for="ck_name">Nama Item / Reward<span class="bcr-req" aria-hidden="true">*</span></label>
+            <input id="ck_name" name="name" class="input" placeholder="Contoh: Reward Bulanan" required />
+          </div>
+          <div class="field">
+            <label class="field-label" for="ck_role">Penerima</label>
+            <select id="ck_role" name="recipient_role" class="select">
+              <option value="Sales">Sales</option>
+              <option value="SM">Sales Manager (SM)</option>
+              <option value="Lainnya">Lainnya</option>
+            </select>
+          </div>
+          <div class="field">
+            <label class="field-label" for="ck_type">Tipe</label>
+            <select id="ck_type" name="calc_type" class="select">
+              <option value="fixed">Nominal Tetap (Rp)</option>
+              <option value="percent">Persentase (%)</option>
+            </select>
+          </div>
+          <div class="field span-2">
+            <label class="field-label" for="ck_value">Nilai<span class="bcr-req" aria-hidden="true">*</span></label>
+            <input id="ck_value" name="value" class="input" type="number" step="0.01" min="0" placeholder="Nominal Rp atau %" required />
+          </div>
+        </div>
+        <div class="form-actions" style="margin-top:10px">
+          <button type="submit" class="btn btn--primary btn--sm">Tambah Item</button>
+        </div>
+      </form>`,
+      `<button type="button" class="btn btn--ghost" onclick="BCR.closeModal()">Tutup</button>`
+    );
+  }
+
+  async function submitCustomKomisiItem(e, subId) {
+    e.preventDefault();
+    const f = e.target;
+    try {
+      const data = await api(`/api/komisi/${subId}/items`, {
+        method: 'POST',
+        body: JSON.stringify({
+          name: f.name.value.trim(),
+          recipient_role: f.recipient_role.value,
+          calc_type: f.calc_type.value,
+          value: Number(f.value.value || 0),
+        }),
+      });
+      toast(data.message || 'Item komisi berhasil ditambahkan.');
+      await loadFinKomisi();
+      openCustomKomisiModal(subId);
+    } catch (err) {
+      toast(err.message, true);
+    }
+  }
+
+  async function deleteCustomKomisiItem(subId, idx) {
+    if (!confirm('Hapus item komisi ini dari transaksi?')) return;
+    try {
+      const data = await api(`/api/komisi/${subId}/items/${idx}`, { method: 'DELETE' });
+      toast(data.message || 'Item komisi berhasil dihapus.');
+      await loadFinKomisi();
+      openCustomKomisiModal(subId);
+    } catch (err) {
+      toast(err.message, true);
+    }
+  }
+
+  async function submitCommissionRate(e) {
+    e.preventDefault();
+    return submitCommissionRule(e, null);
   }
 
   function onRekapSearch() {
@@ -2476,10 +3057,8 @@
     const parts = [yearLabel, state.rekapMode === 'matrix' ? 'Cash In Bulanan' : 'Ringkasan', `Status: ${stLabels[state.rekapStatus] || state.rekapStatus}`];
     if (q) parts.push(`Pencarian: "${q}"`);
 
-    const ratePct = Number(state.commissionRatePct ?? 1.5);
-    const rateLabel = fmtPct(ratePct);
     const sumPriceAll = list.reduce((a, r) => a + Number(r.price || 0), 0);
-    const sumKomisiAll = list.reduce((a, r) => a + Number(r.commission ?? Math.round(Number(r.price || 0) * (ratePct / 100))), 0);
+    const sumKomisiAll = list.reduce((a, r) => a + Number(r.commission ?? calcCommissionPreview(r.price, null).total), 0);
     const sumPaidAll = list.reduce((a, r) => a + Number(r.total_paid || 0), 0);
     const sumRemAll = list.reduce((a, r) => a + Number(r.remaining || 0), 0);
 
@@ -2488,7 +3067,7 @@
     let footHtml = '';
 
     if (state.rekapMode === 'summary') {
-      headHtml = `<tr><th>No.</th><th>Blok / Unit</th><th>Nama Pembeli</th><th>Nilai Jual</th><th>Komisi (${esc(rateLabel)}%)</th><th>Cara Bayar</th><th>Total Terbayar</th><th>Sisa</th><th>Status</th><th>Progress</th></tr>`;
+      headHtml = `<tr><th>No.</th><th>Blok / Unit</th><th>Nama Pembeli</th><th>Nilai Jual</th><th>Total Komisi (SOP)</th><th>Cara Bayar</th><th>Total Terbayar</th><th>Sisa</th><th>Status</th><th>Progress</th></tr>`;
       bodyHtml = list.length === 0
         ? '<tr><td colspan="10" style="text-align:center;color:#647871;padding:18px">Tidak ada data rekap yang sesuai dengan filter.</td></tr>'
         : list.map((r, i) => `<tr>
@@ -2496,7 +3075,7 @@
             <td style="text-align:center"><b>${esc(r.unit_code)}</b></td>
             <td><b>${esc(r.buyer_name)}</b><div style="font-size:9.5px;color:#647871">${esc(r.sales_name || '-')} · ${esc(r.periode || '')}</div></td>
             <td style="text-align:right">${esc(fmtNum(r.price))}</td>
-            <td style="text-align:right">${esc(fmtNum(r.commission ?? Math.round(Number(r.price || 0) * (ratePct / 100))))}</td>
+            <td style="text-align:right">${esc(fmtNum(r.commission ?? calcCommissionPreview(r.price, null).total))}</td>
             <td>${esc(r.payment_method || '-')}</td>
             <td style="text-align:right">${esc(fmtNum(r.total_paid))}</td>
             <td style="text-align:right">${esc(fmtNum(r.remaining))}</td>
@@ -2506,7 +3085,7 @@
       footHtml = `<tr><td colspan="3">Total (${list.length} data)</td><td style="text-align:right">${esc(fmtNum(sumPriceAll))}</td><td style="text-align:right">${esc(fmtNum(sumKomisiAll))}</td><td></td><td style="text-align:right">${esc(fmtNum(sumPaidAll))}</td><td style="text-align:right">${esc(fmtNum(sumRemAll))}</td><td colspan="2"></td></tr>`;
     } else {
       const months = state.rekapMonths || [];
-      const baseCols = ['No.', 'Blok / Unit', 'Nama Pembeli', 'Nilai Jual', 'Sales', 'Cara Bayar'];
+      const baseCols = ['No.', 'Blok / Unit', 'Nama Pembeli', 'Nilai Jual', 'Total Komisi (SOP)', 'Sales', 'Cara Bayar'];
       headHtml = '<tr>' + baseCols.map((h) => `<th>${esc(h)}</th>`).join('') + months.map((m) => `<th>${esc(m.label)}</th>`).join('') + '</tr>';
       const totalCols = baseCols.length + months.length;
       bodyHtml = list.length === 0
@@ -2516,6 +3095,7 @@
             <td style="text-align:center"><b>${esc(r.unit_code)}</b></td>
             <td>${esc(r.buyer_name)}</td>
             <td style="text-align:right">${esc(fmtNum(r.price))}</td>
+            <td style="text-align:right">${esc(fmtNum(r.commission ?? calcCommissionPreview(r.price, null).total))}</td>
             <td>${esc(r.sales_name)}</td>
             <td>${esc(r.payment_method)}</td>
             ${months.map((m) => {
@@ -2523,7 +3103,7 @@
               return `<td style="text-align:right">${hasKey ? esc(fmtNum(r.cash_in[m.ym])) : ''}</td>`;
             }).join('')}
           </tr>`).join('');
-      footHtml = `<tr><td colspan="3">Total (${list.length} data)</td><td style="text-align:right">${esc(fmtNum(sumPriceAll))}</td><td colspan="2"></td>${months.map((m) => {
+      footHtml = `<tr><td colspan="3">Total (${list.length} data)</td><td style="text-align:right">${esc(fmtNum(sumPriceAll))}</td><td style="text-align:right">${esc(fmtNum(sumKomisiAll))}</td><td colspan="2"></td>${months.map((m) => {
         const s = list.reduce((a, r) => a + Number((r.cash_in && r.cash_in[m.ym]) || 0), 0);
         return `<td style="text-align:right">${s > 0 ? esc(fmtNum(s)) : ''}</td>`;
       }).join('')}</tr>`;
@@ -2572,10 +3152,8 @@
 
     const list = getFilteredRekapRows();
 
-    const ratePct = Number(state.commissionRatePct ?? 1.5);
-    const rateLabel = fmtPct(ratePct);
     const sumPriceAll = list.reduce((a, r) => a + Number(r.price || 0), 0);
-    const sumKomisiAll = list.reduce((a, r) => a + Number(r.commission ?? Math.round(Number(r.price || 0) * (ratePct / 100))), 0);
+    const sumKomisiAll = list.reduce((a, r) => a + Number(r.commission ?? calcCommissionPreview(r.price, null).total), 0);
     const sumPaidAll = list.reduce((a, r) => a + Number(r.total_paid || 0), 0);
     const sumRemAll = list.reduce((a, r) => a + Number(r.remaining || 0), 0);
     const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
@@ -2591,7 +3169,7 @@
     const startNo = (pg.page - 1) * PAGE_SIZE + 1;
 
     if (state.rekapMode === 'summary') {
-      const cols = ['No.', 'Blok / Unit', 'Nama Pembeli', 'Nilai Jual', `Komisi (${rateLabel}%)`, 'Cara Bayar', 'Total Terbayar', 'Sisa', 'Progress'];
+      const cols = ['No.', 'Blok / Unit', 'Nama Pembeli', 'Nilai Jual', 'Total Komisi (SOP)', 'Cara Bayar', 'Total Terbayar', 'Sisa', 'Progress'];
       thead.innerHTML = '<tr>' + cols.map((h) => `<th scope="col">${esc(h)}</th>`).join('') + '</tr>';
 
       if (pg.rows.length === 0) {
@@ -2604,7 +3182,7 @@
         .map((r, i) => {
           const canEdit = r.source === 'contract' && Number(r.id) > 0;
           const pct = Math.min(100, Math.max(0, Number(r.progress_pct || 0)));
-          const komisiVal = Number(r.commission ?? Math.round(Number(r.price || 0) * (ratePct / 100)));
+          const komisiVal = Number(r.commission ?? calcCommissionPreview(r.price, null).total);
           const rowClick = canEdit
             ? `class="bcr-clickable-row" title="Klik untuk lihat & catat jadwal cicilan" onclick="BCR.openRekapSchedule(${r.id})"`
             : '';
@@ -2643,7 +3221,7 @@
 
     // Matrix mode: max 12 month columns for selected year
     const months = state.rekapMonths || [];
-    const baseCols = ['No.', 'Blok / Unit', 'Nama Pembeli', 'Nilai Jual', 'Sales', 'Cara Bayar'];
+    const baseCols = ['No.', 'Blok / Unit', 'Nama Pembeli', 'Nilai Jual', 'Total Komisi (SOP)', 'Sales', 'Cara Bayar'];
     thead.innerHTML =
       '<tr>' +
       baseCols.map((h) => `<th scope="col">${esc(h)}</th>`).join('') +
@@ -2660,6 +3238,7 @@
     tbody.innerHTML = pg.rows
       .map((r, i) => {
         const canEdit = r.source === 'contract' && Number(r.id) > 0;
+        const komisiVal = Number(r.commission ?? calcCommissionPreview(r.price, null).total);
         const monthCells = months
           .map((m) => {
             const hasKey = r.cash_in && Object.prototype.hasOwnProperty.call(r.cash_in, m.ym);
@@ -2679,6 +3258,7 @@
             <td class="cell-name">${esc(r.unit_code)}</td>
             <td>${esc(r.buyer_name)}</td>
             <td class="cell-price" style="text-align:end">${esc(fmtNum(r.price))}</td>
+            <td class="cell-price bcr-txt-ok" style="text-align:end">${esc(fmtNum(komisiVal))}</td>
             <td>${esc(r.sales_name)}</td>
             <td>${esc(r.payment_method)}</td>
             ${monthCells}
@@ -2696,6 +3276,7 @@
       <tr class="bcr-rekap-total">
         <td colspan="3">Total (${list.length} data)</td>
         <td style="text-align:end">${esc(fmtNum(sumPriceAll))}</td>
+        <td style="text-align:end">${esc(fmtNum(sumKomisiAll))}</td>
         <td colspan="2"></td>
         ${monthTotals}
       </tr>`;
@@ -2905,11 +3486,16 @@
       if (data.rate_pct !== undefined) {
         state.commissionRatePct = Number(data.rate_pct);
       }
-      const rateLabel = fmtPct(state.commissionRatePct);
-      const subEl = document.querySelector('.bcr-page-sub');
-      if (subEl) subEl.textContent = `Perhitungan komisi ${rateLabel}% dari harga skema pembayaran tiap pengajuan Anda.`;
-      const thKom = document.querySelector('table thead tr th:nth-child(6)');
-      if (thKom) thKom.textContent = `Komisi (${rateLabel}%)`;
+      if (Array.isArray(data.rules)) {
+        state.commissionRules = data.rules;
+      }
+      const salesRuleDesc = (data.rules || [])
+        .map((r) => (r.calc_type === 'percent' ? `${r.name} ${fmtPct(r.value)}%` : `${r.name} ${rp(r.value)}`))
+        .join(' + ');
+      const subEl = document.getElementById('sales-komisi-sub') || document.querySelector('.bcr-page-sub');
+      if (subEl) subEl.textContent = salesRuleDesc ? `SOP Komisi Sales aktif: ${salesRuleDesc}.` : 'Perhitungan komisi sesuai SOP Komisi Sales.';
+      const thKom = document.getElementById('sales-komisi-th') || document.querySelector('table thead tr th:nth-child(6)');
+      if (thKom) thKom.textContent = 'Komisi Sales';
       const s = data.summary || {};
       const kpiEl = document.getElementById('komisi-kpis');
       if (kpiEl) {
@@ -2995,6 +3581,9 @@
             : isEst
               ? 'Estimasi'
               : 'Tidak cair';
+        const itemHint = (r.komisi_items || [])
+          .map((it) => (it.calc_type === 'percent' ? `${it.name} ${fmtPct(it.value)}%` : `${it.name} ${rp(it.amount)}`))
+          .join(' + ');
         return `
           <tr>
             <td class="cell-name">${esc(r.submission_code)}<div style="font-weight:400;font-size:12px;color:var(--t-muted)">${esc(fmtDate(r.submitted_at))}</div></td>
@@ -3002,7 +3591,7 @@
             <td>${esc(r.buyer_name)}</td>
             <td>${esc(r.payment_method || '-')}</td>
             <td class="cell-price" style="text-align:end">${esc(rp(r.price))}</td>
-            <td class="cell-price ${komCls}" style="text-align:end">${esc(rp(r.komisi))}<div style="font-weight:400;font-size:11.5px;color:var(--t-muted)">${esc(komSub)}</div></td>
+            <td class="cell-price ${komCls}" style="text-align:end">${esc(rp(r.komisi))}${itemHint ? `<div style="font-weight:400;font-size:11px;color:var(--t-muted)">${esc(itemHint)}</div>` : ''}<div style="font-weight:400;font-size:11.5px;color:var(--t-muted)">${esc(komSub)}</div></td>
             <td>${statusBadge(r.status, r.stage_short)}</td>
           </tr>`;
       })
@@ -3028,17 +3617,20 @@
       if (data.rate_pct !== undefined) {
         state.commissionRatePct = Number(data.rate_pct);
       }
-      const rateLabel = fmtPct(state.commissionRatePct);
+      if (Array.isArray(data.rules)) {
+        state.commissionRules = data.rules;
+      }
+      const ruleCount = (state.commissionRules || []).length;
       const lbl = document.getElementById('rekap-commission-label');
-      if (lbl) lbl.textContent = `${rateLabel}%`;
+      if (lbl) lbl.textContent = `${ruleCount} komponen`;
       const subEl = document.getElementById('fin-komisi-sub');
       if (subEl) {
         subEl.textContent = cfg.user.isAdmin
-          ? `Daftar komisi (${rateLabel}%) seluruh sales dan pengaturan persentase komisi.`
-          : `Proses pencairan komisi (${rateLabel}%) untuk pengajuan yang sudah disetujui Direksi.`;
+          ? 'Daftar komisi SOP (Sales & SM) seluruh transaksi dan pengelolaan komponen komisi.'
+          : 'Proses pencairan komisi SOP (Sales & SM) untuk pengajuan yang sudah disetujui Direksi.';
       }
       const thEl = document.getElementById('fin-komisi-th');
-      if (thEl) thEl.textContent = `Komisi (${rateLabel}%)`;
+      if (thEl) thEl.textContent = 'Total Komisi (SOP)';
 
       const s = data.summary || {};
       const kpiEl = document.getElementById('fin-komisi-kpis');
@@ -3125,7 +3717,10 @@
           ? `<span style="font-size:12px;color:var(--t-muted)">${esc(r.commission_paid_note || 'Selesai')}</span>`
           : canDisburse
             ? `<button type="button" class="btn btn--primary btn--sm" onclick="BCR.openDisburseModal(${r.id})">Cairkan</button>`
-            : `<span style="font-size:12px;color:var(--t-muted)">Menunggu Finance</span>`;
+            : cfg.user.isAdmin
+              ? `<button type="button" class="btn btn--ghost btn--sm" onclick="BCR.openCustomKomisiModal(${r.id})">Atur Item</button>`
+              : `<span style="font-size:12px;color:var(--t-muted)">Menunggu Finance</span>`;
+        const splitHint = `Sales: ${rp(r.sales_komisi || 0)} · SM: ${rp(r.sm_komisi || 0)}${Number(r.other_komisi || 0) > 0 ? ' · Lain: ' + rp(r.other_komisi) : ''}`;
         return `
           <tr>
             <td class="cell-name">${esc(r.submission_code)}<div class="bcr-field-hint">${esc(fmtDate(r.decided_at || r.submitted_at))}</div></td>
@@ -3133,7 +3728,7 @@
             <td><span class="bcr-mono">${esc(r.unit_code)}</span><div class="bcr-field-hint">${esc(r.buyer_name)}</div></td>
             <td>${esc(r.payment_method || '-')}</td>
             <td class="cell-price" style="text-align:end">${esc(rp(r.price))}</td>
-            <td class="cell-price bcr-txt-ok" style="text-align:end">${esc(rp(r.komisi))}</td>
+            <td class="cell-price bcr-txt-ok" style="text-align:end">${esc(rp(r.komisi))}<div class="bcr-field-hint">${esc(splitHint)}</div></td>
             <td>${badge}</td>
             <td style="text-align:end">${aksi}</td>
           </tr>`;
@@ -3154,6 +3749,9 @@
   function openDisburseModal(id) {
     const r = (state.finKomisiRows || []).find((x) => Number(x.id) === Number(id));
     if (!r) return;
+    const itemsHtml = (r.komisi_items || []).length > 0
+      ? `<div style="margin-bottom:12px"><div style="font-weight:600;font-size:12.5px;margin-bottom:6px">Rincian Komisi SOP</div><table class="table" style="font-size:12px"><tbody>${(r.komisi_items || []).map((it) => `<tr><td>${esc(it.name)} (${esc(it.recipient_role || 'Sales')})</td><td style="text-align:end;font-weight:600">${esc(rp(it.amount))}</td></tr>`).join('')}</tbody></table></div>`
+      : '';
     openModal(
       `Cairkan Komisi ${r.submission_code}`,
       `
@@ -3161,8 +3759,9 @@
         <div class="bcr-info-item"><span>Sales</span><b>${esc(r.sales_name)}</b></div>
         <div class="bcr-info-item"><span>Unit</span><b>${esc(r.unit_code)}</b></div>
         <div class="bcr-info-item"><span>Nilai Jual</span><b>${esc(rp(r.price))}</b></div>
-        <div class="bcr-info-item"><span>Nominal Komisi (${esc(fmtPct(state.commissionRatePct))}%)</span><b class="bcr-txt-ok">${esc(rp(r.komisi))}</b></div>
+        <div class="bcr-info-item"><span>Total Komisi SOP</span><b class="bcr-txt-ok">${esc(rp(r.komisi))}</b></div>
       </div>
+      ${itemsHtml}
       <form id="disburse-form" onsubmit="BCR.submitDisburse(event, ${r.id})">
         <div class="field">
           <label class="field-label" for="disb_note">Catatan / No. Referensi Transfer (opsional)</label>
@@ -3222,19 +3821,26 @@
     resetSubFilter,
     renderSubmissions,
     openNewSubmission,
+    onSubUnitChange,
     syncUnitPrice,
     syncDueDateHint,
     syncRevDueDateHint,
     submitNewSubmission,
     openSubmissionDetail,
+    openEditSubmissionBookingFee,
+    submitEditSubmissionBookingFee,
     printSubmission,
     printSubmissionsList,
     toggleRevisiForm,
+    syncRevisiPrice,
     syncResubmitPrice,
     submitDecision,
     submitResubmit,
     onUnitSearch,
     setUnitFilter,
+    filterByBlock,
+    openBookingFeeModal,
+    submitBookingFees,
     zoomMap,
     resetMapView,
     setUnitPage,
@@ -3268,6 +3874,11 @@
     setLogPage,
     loadKomisi,
     openCommissionModal,
+    submitCommissionRule,
+    deleteCommissionRule,
+    openCustomKomisiModal,
+    submitCustomKomisiItem,
+    deleteCustomKomisiItem,
     submitCommissionRate,
     onKomisiSearch,
     setKomisiStatus,

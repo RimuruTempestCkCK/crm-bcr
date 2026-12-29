@@ -15,7 +15,7 @@ class SchemaEnsurer
             return;
         }
 
-        $flagFile = WRITEPATH . 'cache/schema_approval_v9.flag';
+        $flagFile = WRITEPATH . 'cache/schema_approval_v10.flag';
         if (! $force && is_file($flagFile)) {
             self::$checked = true;
 
@@ -34,6 +34,7 @@ class SchemaEnsurer
             self::ensurePaymentTables($db, $forge);
             self::ensureActivityLogs($db, $forge);
             self::ensureAppSettings($db, $forge);
+            self::ensureCommissionRules($db, $forge);
             self::seedDefaults($db);
             self::ensurePricelistAndRoles($db);
 
@@ -120,26 +121,29 @@ class SchemaEnsurer
                 $updates['username'] = $cand;
             }
 
-            $oldRole = strtolower(trim((string) ($row['role'] ?? '')));
-            $newRole = match ($oldRole) {
-                'superadmin', 'admin' => Workflow::ROLE_ADMIN,
-                'manager', 'sm'       => Workflow::ROLE_SM,
-                'approver'            => match ((int) ($row['approver_stage'] ?? 0)) {
-                    1       => Workflow::ROLE_GM,
-                    2       => Workflow::ROLE_SM,
-                    3       => Workflow::ROLE_DM,
-                    default => Workflow::ROLE_GM,
-                },
-                'gm'                  => Workflow::ROLE_GM,
-                'dm'                  => Workflow::ROLE_DM,
-                'coo'                 => Workflow::ROLE_COO,
-                'direksi'             => Workflow::ROLE_DIREKSI,
-                'finance'             => Workflow::ROLE_FINANCE,
-                'sales'               => Workflow::ROLE_SALES,
-                default               => Workflow::normalizeRole($oldRole) ?: Workflow::ROLE_SALES,
-            };
-            if ($row['role'] !== $newRole) {
-                $updates['role'] = $newRole;
+            $alreadyCanonical = Workflow::normalizeRole($row['role'] ?? null);
+            if ($alreadyCanonical === '') {
+                $oldRole = strtolower(trim((string) ($row['role'] ?? '')));
+                $newRole = match ($oldRole) {
+                    'superadmin', 'admin' => Workflow::ROLE_ADMIN,
+                    'manager', 'sm'       => Workflow::ROLE_SM,
+                    'approver'            => match ((int) ($row['approver_stage'] ?? 0)) {
+                        1       => Workflow::ROLE_GM,
+                        2       => Workflow::ROLE_SM,
+                        3       => Workflow::ROLE_DM,
+                        default => Workflow::ROLE_GM,
+                    },
+                    'gm'                  => Workflow::ROLE_GM,
+                    'dm'                  => Workflow::ROLE_DM,
+                    'coo'                 => Workflow::ROLE_COO,
+                    'direksi'             => Workflow::ROLE_DIREKSI,
+                    'finance'             => Workflow::ROLE_FINANCE,
+                    'sales'               => Workflow::ROLE_SALES,
+                    default               => Workflow::ROLE_SALES,
+                };
+                if ($row['role'] !== $newRole) {
+                    $updates['role'] = $newRole;
+                }
             }
 
             if ($updates !== []) {
@@ -219,6 +223,9 @@ class SchemaEnsurer
             if (! $db->fieldExists('due_date_note', 'submissions')) {
                 $add['due_date_note'] = ['type' => 'VARCHAR', 'constraint' => 80, 'null' => true, 'after' => 'periode_label'];
             }
+            if (! $db->fieldExists('booking_fee', 'submissions')) {
+                $add['booking_fee'] = ['type' => 'BIGINT', 'unsigned' => true, 'default' => 0, 'after' => 'price'];
+            }
             if (! $db->fieldExists('commission_paid', 'submissions')) {
                 $add['commission_paid'] = ['type' => 'TINYINT', 'constraint' => 1, 'unsigned' => true, 'default' => 0];
             }
@@ -236,6 +243,9 @@ class SchemaEnsurer
             }
             if (! $db->fieldExists('commission_amount', 'submissions')) {
                 $add['commission_amount'] = ['type' => 'BIGINT', 'unsigned' => true, 'null' => true, 'default' => null];
+            }
+            if (! $db->fieldExists('commission_detail_json', 'submissions')) {
+                $add['commission_detail_json'] = ['type' => 'LONGTEXT', 'null' => true, 'default' => null];
             }
             if ($add !== []) {
                 $forge->addColumn('submissions', $add);
@@ -257,6 +267,7 @@ class SchemaEnsurer
             'periode_label'   => ['type' => 'VARCHAR', 'constraint' => 40, 'null' => true],
             'due_date_note'   => ['type' => 'VARCHAR', 'constraint' => 80, 'null' => true],
             'price'           => ['type' => 'BIGINT', 'unsigned' => true, 'default' => 0],
+            'booking_fee'     => ['type' => 'BIGINT', 'unsigned' => true, 'default' => 0],
             'sales_note'      => ['type' => 'TEXT', 'null' => true],
             'current_stage'   => ['type' => 'TINYINT', 'constraint' => 2, 'unsigned' => true, 'default' => 1],
             'status'          => ['type' => 'VARCHAR', 'constraint' => 20, 'default' => 'Pending'],
@@ -268,6 +279,7 @@ class SchemaEnsurer
             'commission_paid_note' => ['type' => 'VARCHAR', 'constraint' => 255, 'null' => true],
             'commission_rate_pct'  => ['type' => 'DECIMAL', 'constraint' => '5,2', 'null' => true, 'default' => null],
             'commission_amount'    => ['type' => 'BIGINT', 'unsigned' => true, 'null' => true, 'default' => null],
+            'commission_detail_json' => ['type' => 'LONGTEXT', 'null' => true, 'default' => null],
             'created_at'      => ['type' => 'DATETIME', 'null' => true],
             'updated_at'      => ['type' => 'DATETIME', 'null' => true],
         ]);
@@ -333,12 +345,50 @@ class SchemaEnsurer
                 'id'           => ['type' => 'INT', 'constraint' => 10, 'unsigned' => true, 'auto_increment' => true],
                 'name'         => ['type' => 'VARCHAR', 'constraint' => 160],
                 'scheme_type'  => ['type' => 'VARCHAR', 'constraint' => 30, 'default' => 'installment'],
+                'dp_pct'       => ['type' => 'DECIMAL', 'constraint' => '5,2', 'unsigned' => true, 'default' => 0],
                 'tenor_months' => ['type' => 'INT', 'constraint' => 10, 'unsigned' => true, 'default' => 0],
+                'booking_fee'  => ['type' => 'BIGINT', 'unsigned' => true, 'default' => 10000000],
+                'quota_units'  => ['type' => 'INT', 'constraint' => 10, 'unsigned' => true, 'null' => true, 'default' => null],
+                'notes'        => ['type' => 'VARCHAR', 'constraint' => 191, 'null' => true, 'default' => null],
+                'sort_order'   => ['type' => 'INT', 'constraint' => 10, 'unsigned' => true, 'default' => 0],
                 'is_active'    => ['type' => 'TINYINT', 'constraint' => 1, 'unsigned' => true, 'default' => 1],
                 'created_at'   => ['type' => 'DATETIME', 'null' => true],
+                'updated_at'   => ['type' => 'DATETIME', 'null' => true],
             ]);
             $forge->addKey('id', true);
+            $forge->addUniqueKey('name', 'uq_payment_schemes_name');
             $forge->createTable('payment_schemes', true);
+        } else {
+            $addPs = [];
+            if (! $db->fieldExists('dp_pct', 'payment_schemes')) {
+                $addPs['dp_pct'] = ['type' => 'DECIMAL', 'constraint' => '5,2', 'unsigned' => true, 'default' => 0];
+            }
+            if (! $db->fieldExists('booking_fee', 'payment_schemes')) {
+                $addPs['booking_fee'] = ['type' => 'BIGINT', 'unsigned' => true, 'default' => 10000000];
+            }
+            if (! $db->fieldExists('quota_units', 'payment_schemes')) {
+                $addPs['quota_units'] = ['type' => 'INT', 'constraint' => 10, 'unsigned' => true, 'null' => true, 'default' => null];
+            }
+            if (! $db->fieldExists('notes', 'payment_schemes')) {
+                $addPs['notes'] = ['type' => 'VARCHAR', 'constraint' => 191, 'null' => true, 'default' => null];
+            }
+            if (! $db->fieldExists('sort_order', 'payment_schemes')) {
+                $addPs['sort_order'] = ['type' => 'INT', 'constraint' => 10, 'unsigned' => true, 'default' => 0];
+            }
+            if (! $db->fieldExists('updated_at', 'payment_schemes')) {
+                $addPs['updated_at'] = ['type' => 'DATETIME', 'null' => true];
+            }
+            if ($addPs !== []) {
+                $forge->addColumn('payment_schemes', $addPs);
+            }
+            try {
+                $db->query('ALTER TABLE `payment_schemes` ADD UNIQUE INDEX `uq_payment_schemes_name` (`name`)');
+            } catch (Throwable) {
+            }
+        }
+
+        if ($db->table('payment_schemes')->countAllResults() === 0) {
+            $db->table('payment_schemes')->insertBatch(\App\Database\Seeds\PaymentSchemeSeeder::defaultRows(date('Y-m-d H:i:s')));
         }
 
         if (! $db->tableExists('sale_contracts')) {
@@ -349,6 +399,7 @@ class SchemaEnsurer
                 'unit_code'         => ['type' => 'VARCHAR', 'constraint' => 30],
                 'buyer_name'        => ['type' => 'VARCHAR', 'constraint' => 120],
                 'price'             => ['type' => 'BIGINT', 'unsigned' => true, 'default' => 0],
+                'booking_fee'       => ['type' => 'BIGINT', 'unsigned' => true, 'default' => 0],
                 'sales_name'        => ['type' => 'VARCHAR', 'constraint' => 120, 'default' => ''],
                 'payment_scheme_id' => ['type' => 'INT', 'constraint' => 10, 'unsigned' => true, 'null' => true],
                 'payment_label'     => ['type' => 'VARCHAR', 'constraint' => 160, 'default' => ''],
@@ -362,6 +413,11 @@ class SchemaEnsurer
             $forge->addUniqueKey('submission_id', 'uq_sale_contracts_submission_id');
             $forge->createTable('sale_contracts', true);
         } else {
+            if (! $db->fieldExists('booking_fee', 'sale_contracts')) {
+                $forge->addColumn('sale_contracts', [
+                    'booking_fee' => ['type' => 'BIGINT', 'unsigned' => true, 'default' => 0, 'after' => 'price'],
+                ]);
+            }
             try {
                 $db->query('ALTER TABLE `sale_contracts` ADD UNIQUE INDEX `uq_sale_contracts_submission_id` (`submission_id`)');
             } catch (Throwable) {
@@ -441,22 +497,36 @@ class SchemaEnsurer
         }
     }
 
+    private static function ensureCommissionRules($db, $forge): void
+    {
+        if (! $db->tableExists('commission_rules')) {
+            $forge->addField([
+                'id'             => ['type' => 'INT', 'constraint' => 10, 'unsigned' => true, 'auto_increment' => true],
+                'name'           => ['type' => 'VARCHAR', 'constraint' => 120],
+                'recipient_role' => ['type' => 'VARCHAR', 'constraint' => 30, 'default' => 'Sales'],
+                'calc_type'      => ['type' => 'VARCHAR', 'constraint' => 20, 'default' => 'percent'],
+                'value'          => ['type' => 'DECIMAL', 'constraint' => '15,2', 'unsigned' => true, 'default' => 0],
+                'is_active'      => ['type' => 'TINYINT', 'constraint' => 1, 'unsigned' => true, 'default' => 1],
+                'sort_order'     => ['type' => 'INT', 'constraint' => 10, 'unsigned' => true, 'default' => 0],
+                'created_at'     => ['type' => 'DATETIME', 'null' => true],
+                'updated_at'     => ['type' => 'DATETIME', 'null' => true],
+            ]);
+            $forge->addKey('id', true);
+            $forge->createTable('commission_rules', true);
+        }
+
+        if ($db->table('commission_rules')->countAllResults() === 0) {
+            $db->table('commission_rules')->insertBatch(\App\Database\Seeds\CommissionRuleSeeder::defaultRows(date('Y-m-d H:i:s')));
+        }
+    }
+
     private static function seedDefaults($db): void
     {
         $now = date('Y-m-d H:i:s');
 
-        $defaultUsers = [
-            ['name' => 'Administrator BCR', 'username' => 'admin', 'role' => Workflow::ROLE_ADMIN, 'password' => 'admin123'],
-            ['name' => 'Sales Manager',     'username' => 'sm',    'role' => Workflow::ROLE_SM,    'password' => 'admin123'],
-            ['name' => 'General Manager',   'username' => 'gm',    'role' => Workflow::ROLE_GM,    'password' => 'admin123'],
-            ['name' => 'Direktur Marketing','username' => 'dm',    'role' => Workflow::ROLE_DM,    'password' => 'admin123'],
-            ['name' => 'Nadia Putri',       'username' => 'nadia', 'role' => Workflow::ROLE_SALES, 'password' => 'admin123'],
-            ['name' => 'Arif Rahman',       'username' => 'arif',  'role' => Workflow::ROLE_SALES, 'password' => 'admin123'],
-        ];
-
-        // Only insert each default role/username if the table is completely empty
+        // Only insert default accounts when the users table is completely empty (fresh install)
         if ($db->table('users')->countAllResults() === 0) {
-            foreach ($defaultUsers as $u) {
+            foreach (\App\Database\Seeds\UserSeeder::defaultUsers() as $u) {
                 $db->table('users')->insert([
                     'name'               => $u['name'],
                     'username'           => $u['username'],
@@ -473,32 +543,28 @@ class SchemaEnsurer
 
         if ($db->table('units')->countAllResults() === 0) {
             $rows = \App\Database\Seeds\UnitSeeder::masterplanRows($now);
-            $db->table('units')->insertBatch($rows);
-        }
-
-        if ($db->tableExists('sales_rekap') && $db->table('sales_rekap')->countAllResults() === 0) {
-            $rekapRows = \App\Database\Seeds\RekapPenjualanSeeder::loadRows($now);
-            if ($rekapRows !== []) {
-                $db->table('sales_rekap')->insertBatch($rekapRows);
+            if ($rows !== []) {
+                $db->table('units')->insertBatch($rows);
             }
         }
     }
 
     /**
-     * Ensures COO (awan) & Direksi (rangga) accounts exist, and syncs Master Pricelist
-     * (OPEN/HOLD + exact scheme prices) non-destructively into the units table.
+     * Ensures required executive/finance accounts exist (insert-only, never alters existing users)
+     * and initializes missing pricelist fields on unconfigured units without overwriting Admin edits.
      */
     private static function ensurePricelistAndRoles($db): void
     {
         $now = date('Y-m-d H:i:s');
 
         $requiredUsers = [
-            ['name' => 'Awan',        'username' => 'awan',    'role' => Workflow::ROLE_COO,     'password' => 'admin123'],
+            ['name' => 'Widi',        'username' => 'widi',    'role' => Workflow::ROLE_COO,     'password' => 'admin123'],
+            ['name' => 'Awan',        'username' => 'awan',    'role' => Workflow::ROLE_DIREKSI, 'password' => 'admin123'],
             ['name' => 'Rangga',      'username' => 'rangga',  'role' => Workflow::ROLE_DIREKSI, 'password' => 'admin123'],
             ['name' => 'Tim Finance', 'username' => 'finance', 'role' => Workflow::ROLE_FINANCE, 'password' => 'admin123'],
         ];
         foreach ($requiredUsers as $u) {
-            $exists = $db->table('users')->where('username', $u['username'])->get()->getRowArray();
+            $exists = $db->table('users')->select('id')->where('username', $u['username'])->get()->getRowArray();
             if (! $exists) {
                 $db->table('users')->insert([
                     'name'               => $u['name'],
@@ -510,12 +576,6 @@ class SchemaEnsurer
                     'is_active'          => 1,
                     'created_at'         => $now,
                     'updated_at'         => $now,
-                ]);
-            } elseif ($exists['role'] !== $u['role'] && strtolower(trim((string) $exists['role'])) === 'sales') {
-                // Restore COO/Direksi role if previously downgraded by ensureUsers() before v7
-                $db->table('users')->where('id', (int) $exists['id'])->update([
-                    'role'       => $u['role'],
-                    'updated_at' => $now,
                 ]);
             }
         }
@@ -533,13 +593,6 @@ class SchemaEnsurer
         foreach ($units as $unit) {
             $code  = strtoupper(trim((string) ($unit['code'] ?? '')));
             $entry = $pricelist[$code] ?? null;
-            if ($entry === null && str_ends_with($code, '-12A')) {
-                $altCode = substr($code, 0, -4) . '-13';
-                $entry   = $pricelist[$altCode] ?? null;
-            }
-            if ($entry === null && $code === 'D3-14A') {
-                $entry = $pricelist['D3-17'] ?? null;
-            }
             if ($entry === null) {
                 continue;
             }
@@ -547,36 +600,51 @@ class SchemaEnsurer
             $prices  = is_array($entry['prices'] ?? null) ? $entry['prices'] : [];
             $curStat = strtolower(trim((string) ($unit['status'] ?? '')));
 
-            $updates = [
-                'is_open'     => $isOpen,
-                'category'    => ($entry['category'] ?? '') !== '' ? (string) $entry['category'] : ($unit['category'] ?? null),
-                'prices_json' => json_encode($prices, JSON_UNESCAPED_UNICODE),
-                'updated_at'  => $now,
-            ];
+            $existingPrices = ! empty($unit['prices_json']) ? json_decode((string) $unit['prices_json'], true) : null;
+            $hasPrices      = is_array($existingPrices) && $existingPrices !== [];
 
-            if (! empty($entry['unit_type'])) {
+            // Only initialize fields that are still missing; never overwrite Admin-configured values
+            $updates = [];
+
+            if (! $hasPrices && $prices !== []) {
+                $updates['prices_json'] = json_encode($prices, JSON_UNESCAPED_UNICODE);
+                $updates['is_open']     = $isOpen;
+
+                // Preserve Terjual / Menunggu Approval; initialize Tersedia <-> Belum Dibuka only for uninitialized units
+                if ($isOpen === 0 && $curStat === 'tersedia') {
+                    $updates['status'] = 'Belum Dibuka';
+                } elseif ($isOpen === 1 && ($curStat === 'belum dibuka' || $curStat === 'tidak tersedia')) {
+                    $updates['status'] = 'Tersedia';
+                }
+            }
+
+            if ((int) ($unit['base_price'] ?? 0) <= 0) {
+                $basePrice = (int) ($prices['Cash Keras'] ?? $prices['KPR'] ?? 0);
+                if ($basePrice > 0) {
+                    $updates['base_price'] = $basePrice;
+                }
+            }
+
+            if (trim((string) ($unit['category'] ?? '')) === '' && ($entry['category'] ?? '') !== '') {
+                $updates['category'] = (string) $entry['category'];
+            }
+
+            if (trim((string) ($unit['unit_type'] ?? '')) === '' && ! empty($entry['unit_type'])) {
                 $updates['unit_type'] = (string) $entry['unit_type'];
             }
-            if ((int) ($entry['land_area'] ?? 0) > 0) {
+
+            if ((int) ($unit['land_area'] ?? 0) <= 0 && (int) ($entry['land_area'] ?? 0) > 0) {
                 $updates['land_area'] = (int) $entry['land_area'];
             }
-            if ((int) ($entry['building_area'] ?? 0) > 0) {
+
+            if ((int) ($unit['building_area'] ?? 0) <= 0 && (int) ($entry['building_area'] ?? 0) > 0) {
                 $updates['building_area'] = (int) $entry['building_area'];
             }
 
-            $basePrice = (int) ($prices['Cash Keras'] ?? $prices['KPR'] ?? 0);
-            if ($basePrice > 0) {
-                $updates['base_price'] = $basePrice;
+            if ($updates !== []) {
+                $updates['updated_at'] = $now;
+                $db->table('units')->where('id', (int) $unit['id'])->update($updates);
             }
-
-            // Preserve Terjual / Menunggu Approval; sync Tersedia <-> Belum Dibuka
-            if ($isOpen === 0 && $curStat === 'tersedia') {
-                $updates['status'] = 'Belum Dibuka';
-            } elseif ($isOpen === 1 && ($curStat === 'belum dibuka' || $curStat === 'tidak tersedia')) {
-                $updates['status'] = 'Tersedia';
-            }
-
-            $db->table('units')->where('id', (int) $unit['id'])->update($updates);
         }
     }
 }

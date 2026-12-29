@@ -26,6 +26,7 @@ class SubmissionModel extends Model
         'periode_label',
         'due_date_note',
         'price',
+        'booking_fee',
         'sales_note',
         'current_stage',
         'status',
@@ -37,5 +38,6 @@ class SubmissionModel extends Model
         'commission_paid_note',
         'commission_rate_pct',
         'commission_amount',
+        'commission_detail_json',
     ];
 }

@@ -1535,9 +1535,31 @@ body.has-drawer-open .bcr-scrim {
 
 .bcr-mp-gate-strip {
   display: grid;
-  grid-template-columns: 76px 1fr;
+  grid-template-columns: auto 1fr;
+  gap: 6px;
   align-items: end;
   min-height: 36px;
+}
+
+.bcr-ruko-box {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.bcr-ruko-tiles {
+  display: grid;
+  grid-template-columns: repeat(4, 24px);
+  gap: 2px;
+  background: #f3e8c8;
+  border: 1px solid #cbb982;
+  padding: 3px;
+  border-radius: 4px;
+}
+
+:root[data-theme='dark'] .bcr-ruko-tiles {
+  background: #3d341a;
+  border-color: #7c6a34;
 }
 
 .bcr-a1-wrap {

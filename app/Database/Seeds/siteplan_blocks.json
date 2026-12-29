@@ -1,0 +1,128 @@
+[
+  {
+    "no": 1,
+    "block": "D1",
+    "building_type": "66/72",
+    "std_siteplan": 0,
+    "sdt_siteplan": 9,
+    "total_siteplan": 9,
+    "note": "Kategori STD/SDT per nomor unit belum dirinci pada siteplan."
+  },
+  {
+    "no": 2,
+    "block": "D2",
+    "building_type": "66/72",
+    "std_siteplan": 14,
+    "sdt_siteplan": 4,
+    "total_siteplan": 18,
+    "note": "Kategori STD/SDT per nomor unit belum dirinci pada siteplan."
+  },
+  {
+    "no": 3,
+    "block": "D3",
+    "building_type": "66/72",
+    "std_siteplan": 17,
+    "sdt_siteplan": 0,
+    "total_siteplan": 17,
+    "note": "Kategori STD/SDT per nomor unit belum dirinci pada siteplan."
+  },
+  {
+    "no": 4,
+    "block": "D4",
+    "building_type": "66/72",
+    "std_siteplan": 8,
+    "sdt_siteplan": 0,
+    "total_siteplan": 8,
+    "note": "Kategori STD/SDT per nomor unit belum dirinci pada siteplan."
+  },
+  {
+    "no": 5,
+    "block": "C1",
+    "building_type": "66/72",
+    "std_siteplan": 0,
+    "sdt_siteplan": 12,
+    "total_siteplan": 12,
+    "note": "Kategori STD/SDT per nomor unit belum dirinci pada siteplan."
+  },
+  {
+    "no": 6,
+    "block": "C2",
+    "building_type": "66/72",
+    "std_siteplan": 20,
+    "sdt_siteplan": 0,
+    "total_siteplan": 20,
+    "note": "Kategori STD/SDT per nomor unit belum dirinci pada siteplan."
+  },
+  {
+    "no": 7,
+    "block": "C3",
+    "building_type": "66/72",
+    "std_siteplan": 22,
+    "sdt_siteplan": 0,
+    "total_siteplan": 22,
+    "note": "Kategori STD/SDT per nomor unit belum dirinci pada siteplan."
+  },
+  {
+    "no": 8,
+    "block": "B1",
+    "building_type": "66/72",
+    "std_siteplan": 32,
+    "sdt_siteplan": 0,
+    "total_siteplan": 32,
+    "note": "Kategori STD/SDT per nomor unit belum dirinci pada siteplan."
+  },
+  {
+    "no": 9,
+    "block": "B2",
+    "building_type": "66/72",
+    "std_siteplan": 26,
+    "sdt_siteplan": 4,
+    "total_siteplan": 30,
+    "note": "Kategori STD/SDT per nomor unit belum dirinci pada siteplan."
+  },
+  {
+    "no": 10,
+    "block": "B3",
+    "building_type": "66/72",
+    "std_siteplan": 32,
+    "sdt_siteplan": 0,
+    "total_siteplan": 32,
+    "note": "Kategori STD/SDT per nomor unit belum dirinci pada siteplan."
+  },
+  {
+    "no": 11,
+    "block": "A1",
+    "building_type": "66/72",
+    "std_siteplan": 0,
+    "sdt_siteplan": 8,
+    "total_siteplan": 8,
+    "note": "Kategori STD/SDT per nomor unit belum dirinci pada siteplan."
+  },
+  {
+    "no": 12,
+    "block": "A2",
+    "building_type": "66/72",
+    "std_siteplan": 3,
+    "sdt_siteplan": 5,
+    "total_siteplan": 8,
+    "note": "Kategori STD/SDT per nomor unit belum dirinci pada siteplan."
+  },
+  {
+    "no": 13,
+    "block": "A3",
+    "building_type": "66/72",
+    "std_siteplan": 14,
+    "sdt_siteplan": 2,
+    "total_siteplan": 16,
+    "note": "Kategori STD/SDT per nomor unit belum dirinci pada siteplan."
+  },
+  {
+    "no": 14,
+    "block": "RUKO",
+    "building_type": "120/40",
+    "std_siteplan": 3,
+    "sdt_siteplan": 1,
+    "total_siteplan": 4,
+    "note": "Ruko dicatat terpisah"
+  }
+]

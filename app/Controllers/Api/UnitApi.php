@@ -69,7 +69,80 @@ class UnitApi extends BaseApiController
         }
         unset($u);
 
-        return $this->jsonOk(['units' => $units]);
+        $rekapBlok = self::buildRekapBlok($units);
+
+        return $this->jsonOk([
+            'units'      => $units,
+            'rekap_blok' => $rekapBlok,
+        ]);
+    }
+
+    private static function buildRekapBlok(array $units): array
+    {
+        $jsonPath = APPPATH . 'Database/Seeds/siteplan_blocks.json';
+        $defs     = is_file($jsonPath) ? (json_decode((string) file_get_contents($jsonPath), true) ?: []) : [];
+
+        $byBlock = [];
+        foreach ($units as $u) {
+            $b = strtoupper(trim((string) ($u['block'] ?? '')));
+            if (! isset($byBlock[$b])) {
+                $byBlock[$b] = ['master' => 0, 'avail' => 0, 'hold' => 0, 'pending' => 0, 'sold' => 0];
+            }
+            $byBlock[$b]['master']++;
+            $st = strtolower(trim((string) ($u['status'] ?? '')));
+            if ($st === 'tersedia') {
+                $byBlock[$b]['avail']++;
+            } elseif ($st === 'belum dibuka' || $st === 'tidak tersedia') {
+                $byBlock[$b]['hold']++;
+            } elseif ($st === 'menunggu approval') {
+                $byBlock[$b]['pending']++;
+            } else {
+                $byBlock[$b]['sold']++;
+            }
+        }
+
+        $out = [];
+        foreach ($defs as $d) {
+            $b   = strtoupper(trim((string) ($d['block'] ?? '')));
+            $cnt = $byBlock[$b] ?? ['master' => 0, 'avail' => 0, 'hold' => 0, 'pending' => 0, 'sold' => 0];
+            $sp  = (int) ($d['total_siteplan'] ?? 0);
+            $out[] = [
+                'no'             => (int) ($d['no'] ?? (count($out) + 1)),
+                'block'          => $b,
+                'building_type'  => (string) ($d['building_type'] ?? '66/72'),
+                'std_siteplan'   => (int) ($d['std_siteplan'] ?? 0),
+                'sdt_siteplan'   => (int) ($d['sdt_siteplan'] ?? 0),
+                'total_siteplan' => $sp,
+                'master_count'   => $cnt['master'],
+                'avail_count'    => $cnt['avail'],
+                'hold_count'     => $cnt['hold'],
+                'pending_count'  => $cnt['pending'],
+                'sold_count'     => $cnt['sold'],
+                'diff'           => $sp - $cnt['master'],
+                'note'           => (string) ($d['note'] ?? ''),
+            ];
+            unset($byBlock[$b]);
+        }
+
+        foreach ($byBlock as $b => $cnt) {
+            $out[] = [
+                'no'             => count($out) + 1,
+                'block'          => $b,
+                'building_type'  => '-',
+                'std_siteplan'   => 0,
+                'sdt_siteplan'   => 0,
+                'total_siteplan' => 0,
+                'master_count'   => $cnt['master'],
+                'avail_count'    => $cnt['avail'],
+                'hold_count'     => $cnt['hold'],
+                'pending_count'  => $cnt['pending'],
+                'sold_count'     => $cnt['sold'],
+                'diff'           => -$cnt['master'],
+                'note'           => 'Blok tambahan di luar siteplan awal.',
+            ];
+        }
+
+        return $out;
     }
 
     public function create(): ResponseInterface

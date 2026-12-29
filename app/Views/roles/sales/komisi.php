@@ -4,7 +4,7 @@
 <div class="bcr-page-head">
   <div class="bcr-page-title">
     <h1>Komisi Saya</h1>
-    <p class="bcr-page-sub">Perhitungan komisi 1,5% dari harga skema pembayaran tiap pengajuan Anda.</p>
+    <p class="bcr-page-sub" id="sales-komisi-sub">Perhitungan komisi sesuai SOP Komisi Sales tiap pengajuan Anda.</p>
   </div>
 </div>
 
@@ -43,7 +43,7 @@
             <th scope="col">Pembeli</th>
             <th scope="col">Skema Pembayaran</th>
             <th scope="col" style="text-align:end">Harga</th>
-            <th scope="col" style="text-align:end">Komisi (1,5%)</th>
+            <th scope="col" style="text-align:end" id="sales-komisi-th">Komisi Sales</th>
             <th scope="col">Status</th>
           </tr>
         </thead>

@@ -1,9 +1,19 @@
 <?= $this->extend('layouts/main') ?>
 
 <?= $this->section('content') ?>
-<div class="bcr-page-title">
-  <h1>Stok Rumah</h1>
-  <p class="bcr-page-sub">Denah interaktif ketersediaan dan status kavling Bumi Citra Regency.</p>
+<?php $isAdminUnit = session('user_role') === 'Admin'; ?>
+<div class="bcr-page-head">
+  <div class="bcr-page-title">
+    <h1>Stok Rumah</h1>
+    <p class="bcr-page-sub">Denah interaktif ketersediaan dan status kavling Bumi Citra Regency.</p>
+  </div>
+  <?php if ($isAdminUnit): ?>
+    <div class="bcr-toolbar-actions">
+      <button type="button" class="btn btn--primary" onclick="BCR.openBookingFeeModal()">
+        Atur Booking Fee Cara Bayar
+      </button>
+    </div>
+  <?php endif; ?>
 </div>
 
 <div class="bcr-mp-controls">
@@ -45,4 +55,37 @@
   </div>
   <div class="bcr-mp-hint">Geser untuk eksplorasi &middot; Scroll / + &minus; untuk zoom &middot; Klik kavling untuk detail</div>
 </div>
+
+<section class="card" style="margin-top:18px" aria-label="Rekapitulasi Blok Berdasarkan Siteplan">
+  <div class="bcr-card-toolbar" style="justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
+    <div>
+      <strong style="font-size:14px">Rekapitulasi Blok Berdasarkan Siteplan</strong>
+      <div style="font-size:12px;color:var(--t-muted)">Klik baris blok untuk memfilter kavling pada denah.</div>
+    </div>
+    <span class="bcr-field-hint" id="rekap-blok-badge">Memuat rekap blok...</span>
+  </div>
+  <div class="table-scroll" tabindex="0" role="region" aria-label="Tabel rekap blok siteplan">
+    <table class="table">
+      <thead>
+        <tr>
+          <th scope="col">No</th>
+          <th scope="col">Blok</th>
+          <th scope="col">Tipe Siteplan</th>
+          <th scope="col" style="text-align:end">STD</th>
+          <th scope="col" style="text-align:end">SDT</th>
+          <th scope="col" style="text-align:end">Target Siteplan</th>
+          <th scope="col" style="text-align:end">Unit Master</th>
+          <th scope="col" style="text-align:end">Tersedia</th>
+          <th scope="col" style="text-align:end">Belum Dibuka</th>
+          <th scope="col" style="text-align:end">Proses / Terjual</th>
+          <th scope="col" style="text-align:end">Selisih</th>
+        </tr>
+      </thead>
+      <tbody id="rekap-blok-tbody">
+        <tr><td colspan="11" class="bcr-empty">Memuat rekap blok...</td></tr>
+      </tbody>
+      <tfoot id="rekap-blok-tfoot"></tfoot>
+    </table>
+  </div>
+</section>
 <?= $this->endSection() ?>
