@@ -3023,10 +3023,14 @@ body[data-auth-page='signin'] .auth-card {
   .d-sidebar {
     position: sticky !important;
     top: 0 !important;
+    height: 100vh !important;
     height: 100dvh !important;
+    min-height: 100vh !important;
     min-height: 100dvh !important;
     align-self: start !important;
-    overflow-y: auto;
+    overflow-y: auto !important;
+    overscroll-behavior: contain;
+    z-index: 50 !important;
   }
 
   body.has-sidebar-collapsed .d-sidebar {
@@ -3058,18 +3062,9 @@ body[data-auth-page='signin'] .auth-card {
 
 
 /* ======================================================================
-   Live PHP Fixes: Full-document Green Sidebar + Desktop Date Filter Row
+   Live PHP Fixes: Desktop Date Filter Row
    ====================================================================== */
 @media (min-width: 1025px) {
-  .d-sidebar {
-    position: relative !important;
-    top: auto !important;
-    height: auto !important;
-    min-height: 100% !important;
-    align-self: stretch !important;
-    overflow-y: visible !important;
-  }
-
   .bcr-date-filter {
     display: flex !important;
     align-items: center !important;

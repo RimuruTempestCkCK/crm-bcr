@@ -2258,6 +2258,7 @@
           <div class="field span-2">
             <div class="bcr-revisi-box">
               <div class="bcr-revisi-title">Harga Pricelist per Skema Pembayaran</div>
+              <div class="bcr-field-hint" style="margin:-6px 0 10px"><span class="bcr-req" style="margin-left:0;margin-right:3px" aria-hidden="true">*</span>Kosongkan kolom skema jika unit ini tidak menggunakan skema pembayaran tersebut.</div>
               <div class="form-grid">
                 ${priceInputsHtml}
               </div>
