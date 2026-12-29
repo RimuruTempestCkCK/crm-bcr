@@ -984,7 +984,6 @@
           periode_label: form.periode_label.value.trim(),
           due_date_note: formatDueDateNote(form.due_date_note.value),
           price: Number(form.price.value || 0),
-          booking_fee: 0,
           sales_note: form.sales_note.value.trim(),
         }),
       });
@@ -1044,10 +1043,6 @@
               <div class="field">
                 <label class="field-label" for="rev_price">Nilai Jual (Rp)</label>
                 <input id="rev_price" class="input" type="number" min="0" value="${Number(s.price || 0)}" />
-              </div>
-              <div class="field">
-                <label class="field-label" for="rev_booking_fee">Booking Fee (Rp)</label>
-                <input id="rev_booking_fee" class="input" type="number" min="0" value="${Number(s.booking_fee || 0)}" />
               </div>
               <div class="field">
                 <label class="field-label" for="rev_periode_label">Periode</label>
@@ -1153,7 +1148,6 @@
           <div class="bcr-info-item"><span>Periode</span><b>${esc(s.periode_label || '-')}</b></div>
           <div class="bcr-info-item"><span>Jatuh Tempo</span><b>${esc(s.due_date_note || '-')}</b></div>
           <div class="bcr-info-item"><span>Nilai Jual</span><b>${esc(rp(s.price))}</b></div>
-          <div class="bcr-info-item"><span>Booking Fee</span><b>${esc(rp(s.booking_fee))}</b></div>
         </div>
         <div>
           <div style="font-weight:600;font-size:13px;margin-bottom:6px">Progres</div>
@@ -1241,7 +1235,6 @@
       payload.buyer_phone = (document.getElementById('rev_buyer_phone')?.value || '').trim();
       payload.payment_method = (document.getElementById('rev_payment_method')?.value || '').trim();
       payload.price = Number(document.getElementById('rev_price')?.value || 0);
-      payload.booking_fee = Number(document.getElementById('rev_booking_fee')?.value || 0);
       payload.periode_label = (document.getElementById('rev_periode_label')?.value || '').trim();
       payload.due_date_note = formatDueDateNote(document.getElementById('rev_due_date_note')?.value || '');
     }
@@ -2308,8 +2301,7 @@
               <td class="lbl">Jatuh Tempo</td><td class="val">${esc(s.due_date_note || '-')}</td>
             </tr>
             <tr>
-              <td class="lbl">Nilai Jual</td><td class="val">${esc(rp(s.price))}</td>
-              <td class="lbl">Booking Fee</td><td class="val">${esc(rp(s.booking_fee))}</td>
+              <td class="lbl">Nilai Jual</td><td class="val" colspan="3">${esc(rp(s.price))}</td>
             </tr>
           </table>
 
@@ -2720,20 +2712,25 @@
       const existing = scheds.find((s) => s.period_ym === defaultYm);
 
       const canEditPay = Boolean(cfg.user.isAdmin);
-      const schedCols = canEditPay ? 5 : 4;
+      const schedCols = canEditPay ? 6 : 5;
       const schedRows =
         scheds.length === 0
           ? `<tr><td colspan="${schedCols}" class="bcr-empty">Belum ada pembayaran tercatat.</td></tr>`
           : scheds
               .map(
-                (s) => `
-                <tr${canEditPay ? ` class="bcr-clickable-row" data-ym="${esc(s.period_ym)}" data-amount="${Number(s.amount_paid || 0)}" data-note="${esc(s.note || '')}" onclick="BCR.fillScheduleEdit(this.dataset.ym, Number(this.dataset.amount), this.dataset.note)"` : ''}>
+                (s) => {
+                  const isPaid = Number(s.amount_paid || 0) > 0;
+                  const fillAmt = isPaid ? Number(s.amount_paid || 0) : Number(s.amount_due || 0);
+                  return `
+                <tr${canEditPay ? ` class="bcr-clickable-row" data-ym="${esc(s.period_ym)}" data-amount="${fillAmt}" data-note="${esc(s.note || '')}" onclick="BCR.fillScheduleEdit(this.dataset.ym, Number(this.dataset.amount), this.dataset.note)"` : ''}>
                   <td><span class="bcr-mono">${esc(s.period_ym)}</span></td>
-                  <td style="text-align:end;font-weight:600">${esc(rp(s.amount_paid))}</td>
-                  <td><span class="badge ${Number(s.amount_paid) > 0 ? 'success' : 'warning'} dot">${esc(s.status || 'Lunas')}</span></td>
+                  <td style="text-align:end;color:var(--t-muted)">${Number(s.amount_due || 0) > 0 ? esc(rp(s.amount_due)) : '-'}</td>
+                  <td style="text-align:end;font-weight:600">${isPaid ? esc(rp(s.amount_paid)) : '-'}</td>
+                  <td><span class="badge ${isPaid ? 'success' : 'warning'} dot">${esc(s.status || (isPaid ? 'Lunas' : 'Belum Bayar'))}</span></td>
                   <td style="font-size:12px;color:var(--t-muted)">${esc(s.note || '-')}</td>
-                  ${canEditPay ? `<td style="text-align:end"><button type="button" class="btn btn--ghost btn--sm">Edit</button></td>` : ''}
-                </tr>`
+                  ${canEditPay ? `<td style="text-align:end"><button type="button" class="btn btn--ghost btn--sm">${isPaid ? 'Edit' : 'Catat'}</button></td>` : ''}
+                </tr>`;
+                }
               )
               .join('');
 
@@ -2778,7 +2775,7 @@
           <div style="font-weight:600;font-size:13px;margin-bottom:8px">Riwayat Jadwal (${scheds.length} bulan tercatat)</div>
           <div class="table-scroll" style="max-height:280px;overflow-y:auto">
             <table class="table">
-              <thead><tr><th>Bulan</th><th style="text-align:end">Nominal</th><th>Status</th><th>Catatan</th>${canEditPay ? '<th style="text-align:end">Aksi</th>' : ''}</tr></thead>
+              <thead><tr><th>Bulan</th><th style="text-align:end">Tagihan</th><th style="text-align:end">Terbayar</th><th>Status</th><th>Catatan</th>${canEditPay ? '<th style="text-align:end">Aksi</th>' : ''}</tr></thead>
               <tbody>${schedRows}</tbody>
             </table>
           </div>
@@ -2992,7 +2989,7 @@
         const isEst = r.status === 'Pending' || r.status === 'Revisi';
         const komCls = isPaid ? 'bcr-txt-done' : isOk ? 'bcr-txt-ok' : isEst ? 'bcr-txt-warn' : '';
         const komSub = isPaid
-          ? `Sudah dicairkan${r.commission_paid_at ? ' · ' + fmtDate(r.commission_paid_at) : ''}`
+          ? `Sudah dicairkan${r.commission_paid_at ? ' · ' + fmtDate(r.commission_paid_at) : ''}${r.commission_paid_note ? ' · ' + r.commission_paid_note : ''}`
           : isOk
             ? 'Menunggu Finance'
             : isEst

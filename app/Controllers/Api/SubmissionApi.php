@@ -96,8 +96,6 @@ class SubmissionApi extends BaseApiController
             $dueDateNote = 'Setiap Tanggal ' . (int) $dm[1];
         }
         $price         = max(0, (int) ($in['price'] ?? 0));
-        // Booking Fee removed from Sales submission form (default 0)
-        $bookingFee    = 0;
         $salesNote     = trim((string) ($in['sales_note'] ?? ''));
 
         if ($unitId <= 0 || $buyerName === '' || $buyerPhone === '') {
@@ -168,7 +166,7 @@ class SubmissionApi extends BaseApiController
             'periode_label'   => $periodeLabel !== '' ? $periodeLabel : self::indonesianMonthLabel(date('Y-m')),
             'due_date_note'   => $dueDateNote !== '' ? $dueDateNote : null,
             'price'           => $price,
-            'booking_fee'     => $bookingFee,
+            'booking_fee'     => 0,
             'sales_note'      => $salesNote !== '' ? $salesNote : null,
             'current_stage'   => 1, // Tahap 1: SM
             'status'          => 'Pending',
@@ -287,13 +285,6 @@ class SubmissionApi extends BaseApiController
                     $updates['price'] = $newPrice;
                 }
             }
-            if (array_key_exists('booking_fee', $in) && $in['booking_fee'] !== '' && $in['booking_fee'] !== null) {
-                $newFee = max(0, (int) $in['booking_fee']);
-                if ($newFee !== (int) ($sub['booking_fee'] ?? 0)) {
-                    $changes[]              = 'Booking Fee: Rp ' . number_format((int) ($sub['booking_fee'] ?? 0), 0, ',', '.') . ' -> Rp ' . number_format($newFee, 0, ',', '.');
-                    $updates['booking_fee'] = $newFee;
-                }
-            }
             if (array_key_exists('periode_label', $in) && trim((string) $in['periode_label']) !== '') {
                 $newPer = trim((string) $in['periode_label']);
                 if ($newPer !== (string) ($sub['periode_label'] ?? '')) {
@@ -402,19 +393,40 @@ class SubmissionApi extends BaseApiController
                             'updated_at'    => $now,
                         ]);
                         $contractId = (int) $db->insertID();
-                        $bookingFee = (int) ($sub['booking_fee'] ?? 0);
-                        if ($contractId > 0 && $bookingFee > 0 && $db->tableExists('payment_schedules')) {
-                            $db->table('payment_schedules')->insert([
-                                'contract_id' => $contractId,
-                                'period_ym'   => $subYm,
-                                'amount_due'  => $bookingFee,
-                                'amount_paid' => $bookingFee,
-                                'status'      => 'Lunas',
-                                'note'        => 'Booking Fee (' . ($sub['submission_code'] ?? '') . ')',
-                                'updated_by'  => $user['username'] ?? 'system',
-                                'created_at'  => $now,
-                                'updated_at'  => $now,
-                            ]);
+                        if ($contractId > 0 && $db->tableExists('payment_schedules')) {
+                            // Auto-generate monthly installment schedules for Cash Bertahap {N}X
+                            $pmStr = (string) ($sub['payment_method'] ?? '');
+                            if (preg_match('/(\d+)\s*[xX]\b/', $pmStr, $tm)) {
+                                $tenor     = min(240, max(1, (int) $tm[1]));
+                                $remaining = max(0, (int) ($sub['price'] ?? 0));
+                                if ($remaining > 0) {
+                                    $startYm = self::parseIndonesianPeriodeYm($periode) ?? $subYm;
+                                    $baseTs  = strtotime($startYm . '-01') ?: time();
+                                    $monthly = (int) floor($remaining / $tenor);
+                                    $batch   = [];
+                                    $accum   = 0;
+                                    $dueNote = trim((string) ($sub['due_date_note'] ?? ''));
+                                    for ($i = 0; $i < $tenor; $i++) {
+                                        $ym     = date('Y-m', strtotime("+{$i} month", $baseTs));
+                                        $due    = ($i === $tenor - 1) ? ($remaining - $accum) : $monthly;
+                                        $accum += $due;
+                                        $batch[] = [
+                                            'contract_id' => $contractId,
+                                            'period_ym'   => $ym,
+                                            'amount_due'  => $due,
+                                            'amount_paid' => 0,
+                                            'status'      => 'Belum Bayar',
+                                            'note'        => 'Cicilan ' . ($i + 1) . '/' . $tenor . ($dueNote !== '' ? ' · ' . $dueNote : ''),
+                                            'updated_by'  => $user['username'] ?? 'system',
+                                            'created_at'  => $now,
+                                            'updated_at'  => $now,
+                                        ];
+                                    }
+                                    if ($batch !== []) {
+                                        $db->table('payment_schedules')->insertBatch($batch);
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -510,7 +522,6 @@ class SubmissionApi extends BaseApiController
         $db  = Database::connect();
         $db->transBegin();
 
-        // Keep booking_fee locked (Sales cannot alter booking_fee)
         $subModel->update($id, [
             'buyer_name'     => $buyerName,
             'buyer_phone'    => $buyerPhone,
@@ -671,7 +682,7 @@ class SubmissionApi extends BaseApiController
         if ($amount > 0) {
             if ($existing) {
                 $db->table('payment_schedules')->where('id', (int) $existing['id'])->update([
-                    'amount_due'  => $amount,
+                    'amount_due'  => max((int) ($existing['amount_due'] ?? 0), $amount),
                     'amount_paid' => $amount,
                     'status'      => 'Lunas',
                     'note'        => $note !== '' ? $note : $existing['note'],
@@ -692,7 +703,17 @@ class SubmissionApi extends BaseApiController
                 ]);
             }
         } elseif ($existing) {
-            $db->table('payment_schedules')->where('id', (int) $existing['id'])->delete();
+            if ((int) ($existing['amount_due'] ?? 0) > 0) {
+                $db->table('payment_schedules')->where('id', (int) $existing['id'])->update([
+                    'amount_paid' => 0,
+                    'status'      => 'Belum Bayar',
+                    'note'        => $note !== '' ? $note : $existing['note'],
+                    'updated_by'  => $actor,
+                    'updated_at'  => $now,
+                ]);
+            } else {
+                $db->table('payment_schedules')->where('id', (int) $existing['id'])->delete();
+            }
         }
 
         // Mirror to legacy sales_rekap backup if linked
@@ -1179,7 +1200,7 @@ class SubmissionApi extends BaseApiController
         }
         $filterDesc = implode(' · ', $filterParts);
 
-        $headers = ['No.', 'Kode Pengajuan', 'Tanggal', 'Blok / Unit', 'Nama Pembeli', 'No. HP', 'Sales', 'Cara Bayar', 'Periode', 'Jatuh Tempo', 'Nilai Jual', 'Booking Fee', 'Tahap', 'Status'];
+        $headers = ['No.', 'Kode Pengajuan', 'Tanggal', 'Blok / Unit', 'Nama Pembeli', 'No. HP', 'Sales', 'Cara Bayar', 'Periode', 'Jatuh Tempo', 'Nilai Jual', 'Tahap', 'Status'];
         $colspan = count($headers);
 
         $html  = '<!doctype html><html><head><meta charset="utf-8"><style>';
@@ -1205,13 +1226,10 @@ class SubmissionApi extends BaseApiController
 
         $no       = 1;
         $sumPrice = 0;
-        $sumFee   = 0;
 
         foreach ($filtered as $idx => $s) {
             $price     = (int) ($s['price'] ?? 0);
-            $fee       = (int) ($s['booking_fee'] ?? 0);
             $sumPrice += $price;
-            $sumFee   += $fee;
             $cls       = ($idx % 2 === 1) ? ' class="zebra"' : '';
             $subDate   = ! empty($s['submitted_at']) ? date('d/m/Y H:i', strtotime((string) $s['submitted_at'])) : '-';
             $stageTxt  = Workflow::stageShort((int) ($s['current_stage'] ?? 1));
@@ -1229,7 +1247,6 @@ class SubmissionApi extends BaseApiController
             $html .= '<td class="center">' . $esc($s['periode_label'] ?? '-') . '</td>';
             $html .= '<td>' . $esc($s['due_date_note'] ?? '-') . '</td>';
             $html .= '<td class="num">' . $price . '</td>';
-            $html .= '<td class="num">' . $fee . '</td>';
             $html .= '<td class="center">' . $esc($stageTxt) . '</td>';
             $html .= '<td class="center">' . $esc($statusTxt) . '</td>';
             $html .= '</tr>';
@@ -1242,7 +1259,6 @@ class SubmissionApi extends BaseApiController
         $html .= '<tr class="total">';
         $html .= '<td colspan="10">TOTAL (' . count($filtered) . ' pengajuan)</td>';
         $html .= '<td class="num">' . $sumPrice . '</td>';
-        $html .= '<td class="num">' . $sumFee . '</td>';
         $html .= '<td colspan="2"></td>';
         $html .= '</tr>';
 
@@ -1286,11 +1302,11 @@ class SubmissionApi extends BaseApiController
                 $paidCount = 0;
 
                 foreach ($byContract[$cid] ?? [] as $sc) {
-                    $ym           = (string) $sc['period_ym'];
-                    $paid         = (int) ($sc['amount_paid'] ?? 0);
-                    $cashMap[$ym] = $paid;
-                    $totalPaid   += $paid;
+                    $ym   = (string) $sc['period_ym'];
+                    $paid = (int) ($sc['amount_paid'] ?? 0);
                     if ($paid > 0) {
+                        $cashMap[$ym] = $paid;
+                        $totalPaid   += $paid;
                         $paidCount++;
                     }
                 }
@@ -1461,6 +1477,35 @@ class SubmissionApi extends BaseApiController
             'mine'     => 'Menunggu Saya',
             default    => $status,
         };
+    }
+
+    private static function parseIndonesianPeriodeYm(string $raw): ?string
+    {
+        $raw = strtolower(trim($raw));
+        if ($raw === '') {
+            return null;
+        }
+        if (preg_match('/^\d{4}-\d{2}$/', $raw)) {
+            return $raw;
+        }
+        $map = [
+            'januari'  => 'january',
+            'februari' => 'february',
+            'maret'    => 'march',
+            'mei'      => 'may',
+            'juni'     => 'june',
+            'juli'     => 'july',
+            'agustus'  => 'august',
+            'oktober'  => 'october',
+            'desember' => 'december',
+            'agt'      => 'aug',
+            'ags'      => 'aug',
+            'okt'      => 'oct',
+            'des'      => 'dec',
+        ];
+        $ts = strtotime('1 ' . strtr($raw, $map));
+
+        return $ts !== false ? date('Y-m', $ts) : null;
     }
 
     private static function indonesianMonthLabel(string $ym): string
