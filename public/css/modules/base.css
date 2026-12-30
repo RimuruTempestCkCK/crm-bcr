@@ -1,0 +1,456 @@
+/* Bumi Citra Regency — White & Dark Forest Green (#113B31) + Single Font (Inter) */
+
+:root {
+  --font-body: 'Inter', sans-serif !important;
+  --font-display: 'Inter', sans-serif !important;
+}
+
+html,
+body,
+h1,
+h2,
+h3,
+h4,
+h5,
+h6,
+p,
+a,
+span,
+div,
+table,
+th,
+td,
+button,
+input,
+select,
+textarea,
+code,
+.bcr-mono,
+.kpi-value,
+.hero-title,
+.card-title,
+.brand-name,
+.d-footer,
+.d-footer-meta {
+  font-family: 'Inter', sans-serif !important;
+}
+
+/* Primary Palette: White (#FFFFFF) + Dark Forest Green (#113B31 / RGB 17, 59, 49) */
+:root[data-theme='light'] {
+  --primary: #113b31;
+  --primary-light: #1a5648;
+  --primary-dark: #0c2b24;
+  --primary-soft: #eaf2ef;
+  --primary-ring: rgba(17, 59, 49, 0.2);
+
+  --bg-body: #f5f7f6;
+  --bg-card: #ffffff;
+  --bg-sidebar: #ffffff;
+  --bg-hover: #f2f6f4;
+  --bg-muted: #edf2f0;
+  --overlay: rgba(255, 255, 255, 0.9);
+
+  --t-base: #11241f;
+  --t-muted: #4b6059;
+  --t-light: #52665f;
+  --t-inverse: #ffffff;
+
+  --border: #dfe6e3;
+  --border-soft: #ebefee;
+
+  --success: #113b31;
+  --success-soft: #e6f2ee;
+  --info: #1f5f50;
+  --info-soft: #ebf4f1;
+  --purple: #286e5c;
+  --purple-soft: #edf5f2;
+  --warning: #b45309;
+  --warning-soft: #fef4e6;
+  --danger: #b91c1c;
+  --danger-soft: #fdeeee;
+}
+
+/* ======================================================================
+   Professional Dark Mode (high-contrast forest-slate palette)
+   ====================================================================== */
+:root[data-theme='dark'] {
+  --primary: #247560;
+  --primary-light: #2d8a73;
+  --primary-dark: #1b5c4b;
+  --primary-soft: rgba(45, 138, 115, 0.22);
+  --primary-ring: rgba(45, 138, 115, 0.32);
+  --bg-body: #0c1714;
+  --bg-card: #12231e;
+  --bg-sidebar: #10201b;
+  --bg-hover: #183029;
+  --bg-muted: #162b25;
+  --border: #25443a;
+  --border-soft: #1d362e;
+  --t-base: #eef4f1;
+  --t-muted: #9eb3ab;
+  --t-light: #7c968d;
+  --t-inverse: #ffffff;
+  --success-soft: rgba(34, 197, 94, 0.16);
+  --warning-soft: rgba(245, 158, 11, 0.16);
+  --danger-soft: rgba(239, 68, 68, 0.18);
+}
+
+:root[data-theme='dark'] h1,
+:root[data-theme='dark'] h2,
+:root[data-theme='dark'] h3,
+:root[data-theme='dark'] .bcr-page-title h1,
+:root[data-theme='dark'] .bcr-stat-item strong,
+:root[data-theme='dark'] .bcr-info-item b,
+:root[data-theme='dark'] .cell-name,
+:root[data-theme='dark'] .cell-price {
+  color: #eef4f1;
+}
+
+/* Semantic accent colors that stay legible in BOTH light and dark mode */
+.bcr-txt-ok { color: #113b31; }
+.bcr-txt-done { color: #15803d; }
+.bcr-txt-warn { color: #92400e; }
+.bcr-txt-err { color: #991b1b; }
+
+:root[data-theme='dark'] .bcr-txt-ok,
+:root[data-theme='dark'] #rk-sum-paid,
+:root[data-theme='dark'] #log-cnt-info { color: #5eead4 !important; }
+:root[data-theme='dark'] .bcr-txt-done { color: #4ade80 !important; }
+:root[data-theme='dark'] .bcr-txt-warn,
+:root[data-theme='dark'] #rk-sum-rem,
+:root[data-theme='dark'] #log-cnt-warning { color: #fbbf24 !important; }
+:root[data-theme='dark'] .bcr-txt-err,
+:root[data-theme='dark'] #log-cnt-error { color: #f87171 !important; }
+
+/* Tables, hover, selected row, totals */
+:root[data-theme='dark'] .table tbody tr:hover td {
+  background-color: #183029 !important;
+}
+
+:root[data-theme='dark'] .table tbody tr.is-row-selected td {
+  background-color: #1f4036 !important;
+}
+
+:root[data-theme='dark'] .bcr-rekap-cell:hover {
+  background-color: #244b3e !important;
+  color: #ecfdf5 !important;
+}
+
+:root[data-theme='dark'] .bcr-rekap-total td {
+  background: #162b25 !important;
+  border-top-color: #2b5044;
+  color: #7de0c2 !important;
+}
+
+:root[data-theme='dark'] .bcr-mono {
+  background: #1b342c;
+  color: #d7ebe3;
+}
+
+/* Buttons, tabs, progress bar, eye icon */
+:root[data-theme='dark'] .bcr-tabs {
+  background: #0f1e19;
+}
+
+:root[data-theme='dark'] .bcr-tab {
+  color: #9eb3ab;
+}
+
+:root[data-theme='dark'] .bcr-tab.is-active {
+  background: #247560;
+  color: #ffffff;
+}
+
+:root[data-theme='dark'] .bcr-prog-bar {
+  background: #1f3931;
+}
+
+:root[data-theme='dark'] .bcr-prog-bar i {
+  background: #34d399;
+}
+
+:root[data-theme='dark'] .bcr-prog-val {
+  color: #5eead4;
+}
+
+:root[data-theme='dark'] .bcr-eye-btn {
+  color: #9eb3ab;
+}
+
+:root[data-theme='dark'] .bcr-eye-btn:hover {
+  background: #1f3b32;
+  color: #eef4f1;
+}
+
+/* Alerts & Toast in dark mode */
+:root[data-theme='dark'] .alert.success {
+  background: rgba(16, 185, 129, 0.14);
+  border-color: rgba(52, 211, 153, 0.35);
+  color: #a7f3d0;
+}
+
+:root[data-theme='dark'] .alert.danger {
+  background: rgba(239, 68, 68, 0.14);
+  border-color: rgba(248, 113, 113, 0.35);
+  color: #fecaca;
+}
+
+:root[data-theme='dark'] .alert.warning {
+  background: rgba(245, 158, 11, 0.14);
+  border-color: rgba(251, 191, 36, 0.35);
+  color: #fde68a;
+}
+
+:root[data-theme='dark'] .alert.info {
+  background: rgba(59, 130, 246, 0.14);
+  border-color: rgba(96, 165, 250, 0.35);
+  color: #bfdbfe;
+}
+
+:root[data-theme='dark'] .bcr-toast {
+  background: #1b4e40;
+  border-color: rgba(94, 234, 212, 0.28);
+  color: #ffffff;
+}
+
+:root[data-theme='dark'] .bcr-toast.err {
+  background: #7f1d1d;
+  border-color: rgba(248, 113, 113, 0.35);
+  color: #fee2e2;
+}
+
+/* Interactive Denah / Masterplan in dark mode */
+:root[data-theme='dark'] .bcr-siteplan-viewport {
+  background-color: #0e1a16;
+  background-image:
+    linear-gradient(rgba(94, 234, 212, 0.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(94, 234, 212, 0.05) 1px, transparent 1px);
+  border-color: #25443a;
+}
+
+:root[data-theme='dark'] .bcr-plan-board {
+  background: #152620;
+  border-color: #2b4d42;
+}
+
+:root[data-theme='dark'] .bcr-mp-parcel-head {
+  color: #a7f3d0;
+}
+
+:root[data-theme='dark'] .bcr-mp-parcel-head span {
+  color: #8fb0a4;
+}
+
+:root[data-theme='dark'] .bcr-park-chip {
+  background: #1a3a2f;
+  border-color: #3f8a6e;
+  color: #a7f3d0;
+}
+
+:root[data-theme='dark'] .bcr-lot-add,
+:root[data-theme='dark'] .bcr-lot-add-sm {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: #4d786a;
+  color: #d7ebe3;
+}
+
+:root[data-theme='dark'] .bcr-lot-add:hover,
+:root[data-theme='dark'] .bcr-lot-add-sm:hover {
+  background: #2d8a73;
+  border-color: #2d8a73;
+  color: #ffffff;
+}
+
+:root[data-theme='dark'] .bcr-compass {
+  background: #12231e;
+  border-color: #5eead4;
+  color: #5eead4;
+}
+
+:root[data-theme='dark'] .bcr-zoom-ctrl {
+  background: #12231e;
+  border-color: #25443a;
+}
+
+:root[data-theme='dark'] .bcr-zoom-btn {
+  background: #1a322a;
+  color: #e6f2ee;
+}
+
+:root[data-theme='dark'] .bcr-zoom-btn:hover {
+  background: #2d8a73;
+  color: #ffffff;
+}
+
+:root[data-theme='dark'] .bcr-zoom-val {
+  color: #e6f2ee;
+}
+
+:root[data-theme='dark'] .bcr-gate-box {
+  background: #3d341a;
+  border-color: #7c6a34;
+  color: #fde68a;
+}
+
+:root[data-theme='dark'] .bcr-ruko-strip {
+  background: #1a322a;
+  border-color: #2f574a;
+}
+
+/* Modal & Timeline in dark mode */
+:root[data-theme='dark'] .bcr-dialog {
+  background: #12231e;
+  border-color: #28493e;
+  color: #eef4f1;
+}
+
+:root[data-theme='dark'] .bcr-info-grid {
+  background: #0f1d19;
+  border-color: #223d34;
+}
+
+:root[data-theme='dark'] .bcr-tl-item {
+  background: #162b25;
+  border-left-color: #355d50;
+}
+
+:root[data-theme='dark'] .bcr-tl-item.submitted {
+  border-left-color: #5eead4;
+}
+
+:root[data-theme='dark'] .bcr-tl-item.approved {
+  background: rgba(16, 185, 129, 0.14);
+  border-left-color: #34d399;
+}
+
+:root[data-theme='dark'] .bcr-tl-item.rejected {
+  background: rgba(239, 68, 68, 0.14);
+  border-left-color: #f87171;
+}
+
+.bcr-tl-item.revisi,
+.bcr-tl-item.expired {
+  background: #fefce8;
+  border-left-color: #ca8a04;
+}
+
+:root[data-theme='dark'] .bcr-tl-item.revisi,
+:root[data-theme='dark'] .bcr-tl-item.expired {
+  background: rgba(234, 179, 8, 0.16);
+  border-left-color: #facc15;
+}
+
+.bcr-badge-hold {
+  background: #fef9c3;
+  color: #713f12;
+  border-color: #fde047;
+}
+
+.bcr-badge-hold.dot::before {
+  background: #ca8a04;
+}
+
+:root[data-theme='dark'] .bcr-badge-hold {
+  background: rgba(250, 204, 21, 0.18);
+  color: #fef08a;
+  border-color: rgba(250, 204, 21, 0.4);
+}
+
+:root[data-theme='dark'] .bcr-badge-hold.dot::before {
+  background: #facc15;
+}
+
+.bcr-field-hint {
+  font-size: 11.5px;
+  color: var(--t-muted);
+  margin-top: 4px;
+}
+
+.bcr-req {
+  color: #dc2626;
+  font-weight: 700;
+  margin-left: 2px;
+}
+
+:root[data-theme='dark'] .bcr-req {
+  color: #f87171;
+}
+
+.bcr-req-note {
+  font-size: 11.5px;
+  color: #dc2626;
+  margin-bottom: 10px;
+}
+
+:root[data-theme='dark'] .bcr-req-note {
+  color: #f87171;
+}
+
+.bcr-alert-compact {
+  margin-top: 8px;
+  padding: 10px 12px;
+  font-size: 12.5px;
+}
+
+.bcr-alert-compact .body {
+  white-space: pre-wrap;
+}
+
+.bcr-revisi-box {
+  margin-top: 10px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-card);
+}
+
+.bcr-revisi-title {
+  font-weight: 600;
+  font-size: 12.5px;
+  margin-bottom: 10px;
+}
+
+:root[data-theme='dark'] .bcr-decision {
+  background: rgba(45, 138, 115, 0.14);
+  border-color: #2b594b;
+}
+
+/* Collapsed sidebar hover tooltip in dark mode */
+:root[data-theme='dark'] body.has-sidebar-collapsed .d-sidebar .nav-link:hover::after {
+  background: #1e4d3f;
+  border: 1px solid #2d6f5b;
+  color: #ffffff;
+}
+
+:root[data-theme='dark'] body.has-sidebar-collapsed .d-sidebar .nav-link:hover::before {
+  border-right-color: #1e4d3f;
+}
+
+/* Login form text & inputs in dark mode */
+:root[data-theme='dark'] body[data-auth-page='signin'] .auth-main {
+  background: #0c1714;
+  color: #eef4f1;
+}
+
+:root[data-theme='dark'] body[data-auth-page='signin'] .auth-card h1 {
+  color: #eef4f1;
+}
+
+:root[data-theme='dark'] body[data-auth-page='signin'] .auth-card .sub {
+  color: #9eb3ab;
+}
+
+:root[data-theme='dark'] body[data-auth-page='signin'] .auth-submit {
+  background: #247560;
+  border-color: #247560;
+}
+
+/* Dashboard SVG Line Chart labels in dark mode */
+:root[data-theme='dark'] .bcr-line-svg text {
+  fill: #9eb3ab;
+}
+
+:root[data-theme='dark'] .bcr-line-svg line {
+  stroke: #223f36;
+}
+

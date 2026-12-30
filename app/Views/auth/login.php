@@ -23,7 +23,11 @@
     </script>
     <link href="<?= base_url('theme/style.css') ?>?v=<?= @filemtime(FCPATH . 'theme/style.css') ?: 1 ?>" rel="stylesheet" />
     <link href="<?= base_url('theme/auth-forms.css') ?>?v=<?= @filemtime(FCPATH . 'theme/auth-forms.css') ?: 1 ?>" rel="stylesheet" />
-    <link href="<?= base_url('css/bcr-custom.css') ?>?v=<?= @filemtime(FCPATH . 'css/bcr-custom.css') ?: 1 ?>" rel="stylesheet" />
+    <link href="<?= base_url('css/modules/base.css') ?>?v=<?= @filemtime(FCPATH . 'css/modules/base.css') ?: 1 ?>" rel="stylesheet" />
+    <link href="<?= base_url('css/modules/layout.css') ?>?v=<?= @filemtime(FCPATH . 'css/modules/layout.css') ?: 1 ?>" rel="stylesheet" />
+    <link href="<?= base_url('css/modules/components.css') ?>?v=<?= @filemtime(FCPATH . 'css/modules/components.css') ?: 1 ?>" rel="stylesheet" />
+    <link href="<?= base_url('css/modules/pages.css') ?>?v=<?= @filemtime(FCPATH . 'css/modules/pages.css') ?: 1 ?>" rel="stylesheet" />
+    <link href="<?= base_url('css/modules/overrides.css') ?>?v=<?= @filemtime(FCPATH . 'css/modules/overrides.css') ?: 1 ?>" rel="stylesheet" />
   </head>
   <body data-auth-page="signin">
     <div class="auth-shell">

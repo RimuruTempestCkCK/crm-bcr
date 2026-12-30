@@ -52,28 +52,36 @@ $routes->group('', ['filter' => 'auth'], static function (RouteCollection $route
 
         // Pengajuan & Approval Berjenjang (Sales -> SM -> GM -> DM -> COO -> Direksi)
         $routes->get('submissions', 'Api\SubmissionApi::index');
-        $routes->get('submissions/rekap', 'Api\SubmissionApi::rekap');
-        $routes->get('submissions/rekap/(:num)/schedule', 'Api\SubmissionApi::rekapSchedule/$1');
-        $routes->post('submissions/rekap/(:num)/payment', 'Api\SubmissionApi::saveRekapPayment/$1');
-        $routes->get('submissions/export', 'Api\SubmissionApi::exportExcel');
-        $routes->get('komisi', 'Api\SubmissionApi::komisi');
-        $routes->get('komisi/finance', 'Api\SubmissionApi::komisiFinance');
-        $routes->post('komisi/(:num)/disburse', 'Api\SubmissionApi::disburseKomisi/$1');
-        $routes->post('komisi/(:num)/items', 'Api\SubmissionApi::addCustomCommissionItem/$1');
-        $routes->delete('komisi/(:num)/items/(:num)', 'Api\SubmissionApi::deleteCustomCommissionItem/$1/$2');
-        $routes->get('payment-schemes', 'Api\SubmissionApi::getPaymentSchemes');
-        $routes->post('payment-schemes/booking-fees', 'Api\SubmissionApi::savePaymentSchemeBookingFees');
-        $routes->post('submissions/(:num)/booking-fee', 'Api\SubmissionApi::updateSubmissionBookingFee/$1');
-        $routes->get('settings/commission', 'Api\SubmissionApi::getCommissionRate');
-        $routes->post('settings/commission', 'Api\SubmissionApi::saveCommissionRate');
-        $routes->post('settings/commission/rules', 'Api\SubmissionApi::createCommissionRule');
-        $routes->put('settings/commission/rules/(:num)', 'Api\SubmissionApi::updateCommissionRule/$1');
-        $routes->post('settings/commission/rules/(:num)', 'Api\SubmissionApi::updateCommissionRule/$1');
-        $routes->delete('settings/commission/rules/(:num)', 'Api\SubmissionApi::deleteCommissionRule/$1');
         $routes->get('submissions/(:num)', 'Api\SubmissionApi::show/$1');
         $routes->post('submissions', 'Api\SubmissionApi::create');
         $routes->post('submissions/(:num)/decide', 'Api\SubmissionApi::decide/$1');
         $routes->post('submissions/(:num)/resubmit', 'Api\SubmissionApi::resubmit/$1');
+
+        // Rekap Data Penjualan & Jadwal Cicilan
+        $routes->get('submissions/rekap', 'Api\SalesRecapApi::rekap');
+        $routes->get('submissions/rekap/(:num)/schedule', 'Api\SalesRecapApi::rekapSchedule/$1');
+        $routes->post('submissions/rekap/(:num)/payment', 'Api\SalesRecapApi::saveRekapPayment/$1');
+
+        // Export Excel (.xls)
+        $routes->get('submissions/export', 'Api\ExportApi::exportExcel');
+
+        // Komisi Sales, Pencairan Finance, & Aturan SOP
+        $routes->get('komisi', 'Api\CommissionApi::komisi');
+        $routes->get('komisi/finance', 'Api\CommissionApi::komisiFinance');
+        $routes->post('komisi/(:num)/disburse', 'Api\CommissionApi::disburseKomisi/$1');
+        $routes->post('komisi/(:num)/items', 'Api\CommissionApi::addCustomCommissionItem/$1');
+        $routes->delete('komisi/(:num)/items/(:num)', 'Api\CommissionApi::deleteCustomCommissionItem/$1/$2');
+        $routes->get('settings/commission', 'Api\CommissionApi::getCommissionRate');
+        $routes->post('settings/commission', 'Api\CommissionApi::saveCommissionRate');
+        $routes->post('settings/commission/rules', 'Api\CommissionApi::createCommissionRule');
+        $routes->put('settings/commission/rules/(:num)', 'Api\CommissionApi::updateCommissionRule/$1');
+        $routes->post('settings/commission/rules/(:num)', 'Api\CommissionApi::updateCommissionRule/$1');
+        $routes->delete('settings/commission/rules/(:num)', 'Api\CommissionApi::deleteCommissionRule/$1');
+
+        // Skema Pembayaran & Booking Fee
+        $routes->get('payment-schemes', 'Api\PaymentSchemeApi::getPaymentSchemes');
+        $routes->post('payment-schemes/booking-fees', 'Api\PaymentSchemeApi::savePaymentSchemeBookingFees');
+        $routes->post('submissions/(:num)/booking-fee', 'Api\PaymentSchemeApi::updateSubmissionBookingFee/$1');
 
         // Master Stok Rumah (CRUD khusus Admin, read-only semua role)
         $routes->get('units', 'Api\UnitApi::index');

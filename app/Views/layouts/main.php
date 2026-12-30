@@ -52,7 +52,11 @@
     <link href="<?= base_url('theme/style.css') ?>?v=<?= @filemtime(FCPATH . 'theme/style.css') ?: 1 ?>" rel="stylesheet" />
     <link href="<?= base_url('theme/basic-table.css') ?>?v=<?= @filemtime(FCPATH . 'theme/basic-table.css') ?: 1 ?>" rel="stylesheet" />
     <link href="<?= base_url('theme/profile-form.css') ?>?v=<?= @filemtime(FCPATH . 'theme/profile-form.css') ?: 1 ?>" rel="stylesheet" />
-    <link href="<?= base_url('css/bcr-custom.css') ?>?v=<?= @filemtime(FCPATH . 'css/bcr-custom.css') ?: 1 ?>" rel="stylesheet" />
+    <link href="<?= base_url('css/modules/base.css') ?>?v=<?= @filemtime(FCPATH . 'css/modules/base.css') ?: 1 ?>" rel="stylesheet" />
+    <link href="<?= base_url('css/modules/layout.css') ?>?v=<?= @filemtime(FCPATH . 'css/modules/layout.css') ?: 1 ?>" rel="stylesheet" />
+    <link href="<?= base_url('css/modules/components.css') ?>?v=<?= @filemtime(FCPATH . 'css/modules/components.css') ?: 1 ?>" rel="stylesheet" />
+    <link href="<?= base_url('css/modules/pages.css') ?>?v=<?= @filemtime(FCPATH . 'css/modules/pages.css') ?: 1 ?>" rel="stylesheet" />
+    <link href="<?= base_url('css/modules/overrides.css') ?>?v=<?= @filemtime(FCPATH . 'css/modules/overrides.css') ?: 1 ?>" rel="stylesheet" />
   </head>
   <body data-active="<?= esc($active) ?>">
     <script>
@@ -222,6 +226,6 @@
         }
       };
     </script>
-    <script src="<?= base_url('js/bcr-app.js') ?>?v=<?= @filemtime(FCPATH . 'js/bcr-app.js') ?: 1 ?>"></script>
+    <script type="module" src="<?= base_url('js/bcr-app.js') ?>?v=<?= @filemtime(FCPATH . 'js/bcr-app.js') ?: 1 ?>"></script>
   </body>
 </html>
