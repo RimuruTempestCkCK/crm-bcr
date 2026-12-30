@@ -236,9 +236,17 @@ class CommissionApi extends BaseApiController
 
     public function getCommissionRate(): ResponseInterface
     {
+        $rules = SalesSupport::allCommissionRules();
+        if ($this->isSales()) {
+            $rules = array_values(array_filter(
+                $rules,
+                static fn (array $r): bool => ($r['recipient_role'] ?? 'Sales') === 'Sales'
+            ));
+        }
+
         return $this->jsonOk([
             'rate_pct' => SalesSupport::commissionRatePct(),
-            'rules'    => SalesSupport::allCommissionRules(),
+            'rules'    => $rules,
         ]);
     }
 
@@ -425,6 +433,12 @@ class CommissionApi extends BaseApiController
         ];
         $total = array_sum(array_map(static fn (array $it): int => (int) ($it['amount'] ?? 0), $items));
 
+        if (! SalesSupport::hasCommissionSnapshotColumns($db) || ! $db->fieldExists('commission_detail_json', 'submissions')) {
+            $db->transRollback();
+
+            return $this->jsonError('Kolom rincian komisi belum tersedia pada database. Muat ulang halaman untuk memperbarui skema.', 500);
+        }
+
         $db->table('submissions')->where('id', $id)->update([
             'commission_amount'      => $total,
             'commission_detail_json' => json_encode($items, JSON_UNESCAPED_UNICODE),
@@ -483,6 +497,12 @@ class CommissionApi extends BaseApiController
         array_splice($items, $index, 1);
         $total = array_sum(array_map(static fn (array $it): int => (int) ($it['amount'] ?? 0), $items));
 
+        if (! SalesSupport::hasCommissionSnapshotColumns($db) || ! $db->fieldExists('commission_detail_json', 'submissions')) {
+            $db->transRollback();
+
+            return $this->jsonError('Kolom rincian komisi belum tersedia pada database. Muat ulang halaman untuk memperbarui skema.', 500);
+        }
+
         $db->table('submissions')->where('id', $id)->update([
             'commission_amount'      => $total,
             'commission_detail_json' => json_encode(array_values($items), JSON_UNESCAPED_UNICODE),
@@ -508,6 +528,10 @@ class CommissionApi extends BaseApiController
     {
         if ($denied = $this->requireRoles([Workflow::ROLE_ADMIN], 'Hanya Admin yang dapat mengubah persentase komisi.')) {
             return $denied;
+        }
+
+        if (SalesSupport::activeCommissionRules() !== []) {
+            return $this->jsonError('Aturan Komponen Komisi (SOP) sedang aktif. Ubah persentase melalui halaman Komponen Komisi (/admin/komisi/sop).', 422);
         }
 
         $in      = $this->input();

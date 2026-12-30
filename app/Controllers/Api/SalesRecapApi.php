@@ -96,9 +96,16 @@ class SalesRecapApi extends BaseApiController
             return $denied;
         }
 
-        $in     = $this->input();
-        $ym     = trim((string) ($in['ym'] ?? ''));
-        $amount = max(0, (int) ($in['amount'] ?? 0));
+        $in = $this->input();
+        $ym = trim((string) ($in['ym'] ?? ''));
+        if (! array_key_exists('amount', $in) || $in['amount'] === '' || $in['amount'] === null || ! is_numeric($in['amount'])) {
+            return $this->jsonError('Nominal pembayaran harus berupa angka yang valid.');
+        }
+        $rawAmount = (float) $in['amount'];
+        if ($rawAmount < 0) {
+            return $this->jsonError('Nominal pembayaran tidak boleh negatif.');
+        }
+        $amount = (int) round($rawAmount);
         $note   = trim((string) ($in['note'] ?? ''));
 
         if (! preg_match('/^\d{4}-\d{2}$/', $ym)) {
@@ -159,10 +166,13 @@ class SalesRecapApi extends BaseApiController
 
         if ($amount > 0) {
             if ($existing) {
+                $existingDue = (int) ($existing['amount_due'] ?? 0);
+                $newDue      = $existingDue > 0 ? $existingDue : $amount;
+                $newStatus   = $amount >= $newDue ? 'Lunas' : 'Sebagian';
                 $db->table('payment_schedules')->where('id', (int) $existing['id'])->update([
-                    'amount_due'  => max((int) ($existing['amount_due'] ?? 0), $amount),
+                    'amount_due'  => max($newDue, $amount),
                     'amount_paid' => $amount,
-                    'status'      => 'Lunas',
+                    'status'      => $newStatus,
                     'note'        => $note !== '' ? $note : $existing['note'],
                     'updated_by'  => $actor,
                     'updated_at'  => $now,

@@ -152,8 +152,16 @@ class SchemaEnsurer
         }
 
         // Ensure unique index on username exists
+        self::ensureUniqueIndex($db, 'users', 'users_username_unique', '`username`');
+    }
+
+    private static function ensureUniqueIndex($db, string $table, string $indexName, string $columnsSql): void
+    {
         try {
-            $db->query('ALTER TABLE `users` ADD UNIQUE INDEX `users_username_unique` (`username`)');
+            $exists = $db->query("SHOW INDEX FROM `{$table}` WHERE Key_name = ?", [$indexName])->getRowArray();
+            if (! $exists) {
+                $db->query("ALTER TABLE `{$table}` ADD UNIQUE INDEX `{$indexName}` ({$columnsSql})");
+            }
         } catch (Throwable) {
         }
     }
@@ -394,10 +402,7 @@ class SchemaEnsurer
             if ($addPs !== []) {
                 $forge->addColumn('payment_schemes', $addPs);
             }
-            try {
-                $db->query('ALTER TABLE `payment_schemes` ADD UNIQUE INDEX `uq_payment_schemes_name` (`name`)');
-            } catch (Throwable) {
-            }
+            self::ensureUniqueIndex($db, 'payment_schemes', 'uq_payment_schemes_name', '`name`');
         }
 
         if ($db->table('payment_schemes')->countAllResults() === 0) {
@@ -431,10 +436,7 @@ class SchemaEnsurer
                     'booking_fee' => ['type' => 'BIGINT', 'unsigned' => true, 'default' => 0, 'after' => 'price'],
                 ]);
             }
-            try {
-                $db->query('ALTER TABLE `sale_contracts` ADD UNIQUE INDEX `uq_sale_contracts_submission_id` (`submission_id`)');
-            } catch (Throwable) {
-            }
+            self::ensureUniqueIndex($db, 'sale_contracts', 'uq_sale_contracts_submission_id', '`submission_id`');
         }
 
         if (! $db->tableExists('payment_schedules')) {
@@ -454,10 +456,7 @@ class SchemaEnsurer
             $forge->addUniqueKey(['contract_id', 'period_ym'], 'uq_payment_schedules_contract_period');
             $forge->createTable('payment_schedules', true);
         } else {
-            try {
-                $db->query('ALTER TABLE `payment_schedules` ADD UNIQUE INDEX `uq_payment_schedules_contract_period` (`contract_id`, `period_ym`)');
-            } catch (Throwable) {
-            }
+            self::ensureUniqueIndex($db, 'payment_schedules', 'uq_payment_schedules_contract_period', '`contract_id`, `period_ym`');
         }
     }
 

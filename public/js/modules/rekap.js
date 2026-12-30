@@ -453,7 +453,8 @@ import {
             .map((s) => {
               const isPaid = Number(s.amount_paid || 0) > 0;
               const fillAmt = isPaid ? Number(s.amount_paid || 0) : Number(s.amount_due || 0);
-              const badgeCls = isPaid ? 'success' : 'warning';
+              const statusLow = String(s.status || '').toLowerCase();
+              const badgeCls = statusLow === 'sebagian' ? 'info' : (isPaid ? 'success' : 'warning');
               const badgeLbl = s.status || (isPaid ? 'Lunas' : 'Belum Bayar');
               return `
               <tr${canEditPay ? ` class="bcr-clickable-row" data-ym="${esc(s.period_ym)}" data-amount="${fillAmt}" data-note="${esc(s.note || '')}" onclick="BCR.fillScheduleEdit(this.dataset.ym, Number(this.dataset.amount), this.dataset.note)"` : ''}>
@@ -474,7 +475,8 @@ import {
             .map((s) => {
               const isPaid = Number(s.amount_paid || 0) > 0;
               const fillAmt = isPaid ? Number(s.amount_paid || 0) : Number(s.amount_due || 0);
-              const badgeCls = isPaid ? 'success' : 'warning';
+              const statusLow = String(s.status || '').toLowerCase();
+              const badgeCls = statusLow === 'sebagian' ? 'info' : (isPaid ? 'success' : 'warning');
               const badgeLbl = s.status || (isPaid ? 'Lunas' : 'Belum Bayar');
               return `
               <div class="bcr-sched-card">

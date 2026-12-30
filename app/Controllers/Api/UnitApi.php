@@ -232,8 +232,17 @@ class UnitApi extends BaseApiController
             ? strtoupper(trim((string) $in['code']))
             : (string) $unit['code'];
 
-        if ($newCode !== $unit['code'] && $unitModel->where('code', $newCode)->where('id !=', $id)->first()) {
-            return $this->jsonError('Kode unit ' . $newCode . ' sudah digunakan.');
+        if ($newCode !== $unit['code']) {
+            if ($unitModel->where('code', $newCode)->where('id !=', $id)->first()) {
+                return $this->jsonError('Kode unit ' . $newCode . ' sudah digunakan.');
+            }
+            $dbCheck = \Config\Database::connect();
+            if ($dbCheck->tableExists('sale_contracts')) {
+                $linkedContract = $dbCheck->table('sale_contracts')->select('id')->where('unit_code', (string) $unit['code'])->get()->getRowArray();
+                if ($linkedContract) {
+                    return $this->jsonError('Kode unit ' . $unit['code'] . ' tidak dapat diubah karena sudah terhubung dengan kontrak penjualan aktif.');
+                }
+            }
         }
 
         $status = isset($in['status']) ? trim((string) $in['status']) : (string) $unit['status'];
