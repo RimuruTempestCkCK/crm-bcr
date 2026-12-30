@@ -15,7 +15,7 @@ class SchemaEnsurer
             return;
         }
 
-        $flagFile = WRITEPATH . 'cache/schema_approval_v10.flag';
+        $flagFile = WRITEPATH . 'cache/schema_approval_v11.flag';
         if (! $force && is_file($flagFile)) {
             self::$checked = true;
 
@@ -247,8 +247,19 @@ class SchemaEnsurer
             if (! $db->fieldExists('commission_detail_json', 'submissions')) {
                 $add['commission_detail_json'] = ['type' => 'LONGTEXT', 'null' => true, 'default' => null];
             }
+            if (! $db->fieldExists('stage_entered_at', 'submissions')) {
+                $add['stage_entered_at'] = ['type' => 'DATETIME', 'null' => true, 'default' => null];
+            }
+            if (! $db->fieldExists('expired_at', 'submissions')) {
+                $add['expired_at'] = ['type' => 'DATETIME', 'null' => true, 'default' => null];
+            }
             if ($add !== []) {
                 $forge->addColumn('submissions', $add);
+            }
+
+            // Backfill stage_entered_at for existing Pending rows once
+            if ($db->fieldExists('stage_entered_at', 'submissions')) {
+                $db->query("UPDATE `submissions` SET `stage_entered_at` = COALESCE(`submitted_at`, `created_at`, NOW()) WHERE `status` = 'Pending' AND `stage_entered_at` IS NULL");
             }
 
             return;
@@ -272,6 +283,8 @@ class SchemaEnsurer
             'current_stage'   => ['type' => 'TINYINT', 'constraint' => 2, 'unsigned' => true, 'default' => 1],
             'status'          => ['type' => 'VARCHAR', 'constraint' => 20, 'default' => 'Pending'],
             'submitted_at'    => ['type' => 'DATETIME', 'null' => true],
+            'stage_entered_at' => ['type' => 'DATETIME', 'null' => true],
+            'expired_at'      => ['type' => 'DATETIME', 'null' => true],
             'decided_at'      => ['type' => 'DATETIME', 'null' => true],
             'commission_paid' => ['type' => 'TINYINT', 'constraint' => 1, 'unsigned' => true, 'default' => 0],
             'commission_paid_at' => ['type' => 'DATETIME', 'null' => true],

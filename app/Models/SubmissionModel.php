@@ -31,6 +31,8 @@ class SubmissionModel extends Model
         'current_stage',
         'status',
         'submitted_at',
+        'stage_entered_at',
+        'expired_at',
         'decided_at',
         'commission_paid',
         'commission_paid_at',

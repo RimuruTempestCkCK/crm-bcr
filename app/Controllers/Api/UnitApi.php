@@ -24,16 +24,21 @@ class UnitApi extends BaseApiController
             return $denied;
         }
 
+        SubmissionApi::expireOverdueSubmissions();
+
         $units = (new UnitModel())->orderBy('code', 'ASC')->findAll();
 
         $isSales       = $this->isSales();
         $myUserId      = $this->currentUser()['id'];
         $pendingByUnit = [];
-        $pendingSubs   = (new SubmissionModel())
+        $pendingBuild  = (new SubmissionModel())
             ->select('id, submission_code, unit_id, sales_user_id, current_stage, status')
-            ->whereIn('status', ['Pending', 'Revisi'])
-            ->orderBy('id', 'DESC')
-            ->findAll();
+            ->whereIn('status', ['Pending', 'Revisi']);
+        $db = \Config\Database::connect();
+        if ($db->fieldExists('expired_at', 'submissions')) {
+            $pendingBuild->where('expired_at IS NULL', null, false);
+        }
+        $pendingSubs = $pendingBuild->orderBy('id', 'DESC')->findAll();
 
         foreach ($pendingSubs as $sub) {
             if ($isSales && (int) ($sub['sales_user_id'] ?? 0) !== $myUserId) {
@@ -214,6 +219,8 @@ class UnitApi extends BaseApiController
             return $denied;
         }
 
+        SubmissionApi::expireOverdueSubmissions();
+
         $unitModel = new UnitModel();
         $unit      = $unitModel->find($id);
         if (! $unit) {
@@ -253,10 +260,14 @@ class UnitApi extends BaseApiController
                     'Status unit ' . $unit['code'] . ' tidak dapat diubah karena sudah memiliki pengajuan disetujui (' . $approvedSub['submission_code'] . ').'
                 );
             }
-            $activeSub = (new SubmissionModel())
+            $activeBuild = (new SubmissionModel())
                 ->where('unit_id', $id)
-                ->whereIn('status', ['Pending', 'Revisi'])
-                ->first();
+                ->whereIn('status', ['Pending', 'Revisi']);
+            $dbCheck = \Config\Database::connect();
+            if ($dbCheck->fieldExists('expired_at', 'submissions')) {
+                $activeBuild->where('expired_at IS NULL', null, false);
+            }
+            $activeSub = $activeBuild->first();
             if ($activeSub && $status !== 'Menunggu Approval') {
                 return $this->jsonError(
                     'Status unit ' . $unit['code'] . ' tidak dapat diubah manual karena masih ada pengajuan aktif (' . $activeSub['submission_code'] . '). Proses pengajuan tersebut terlebih dahulu.'
@@ -306,6 +317,8 @@ class UnitApi extends BaseApiController
             return $denied;
         }
 
+        SubmissionApi::expireOverdueSubmissions();
+
         $unitModel = new UnitModel();
         $unit      = $unitModel->find($id);
         if (! $unit) {
@@ -332,10 +345,13 @@ class UnitApi extends BaseApiController
             }
         }
 
-        $activeSub = (new SubmissionModel())
+        $activeBuild = (new SubmissionModel())
             ->where('unit_id', $id)
-            ->whereIn('status', ['Pending', 'Revisi'])
-            ->first();
+            ->whereIn('status', ['Pending', 'Revisi']);
+        if ($db->fieldExists('expired_at', 'submissions')) {
+            $activeBuild->where('expired_at IS NULL', null, false);
+        }
+        $activeSub = $activeBuild->first();
         if ($activeSub) {
             return $this->jsonError('Unit ' . $unit['code'] . ' sedang dalam proses pengajuan (' . $activeSub['submission_code'] . ') dan belum bisa dihapus.');
         }

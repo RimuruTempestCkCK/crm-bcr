@@ -37,6 +37,8 @@ class DashboardApi extends BaseApiController
         $dateFrom = $startDate;
         $dateTo   = $endDate;
 
+        SubmissionApi::expireOverdueSubmissions();
+
         $subModel  = new SubmissionModel();
         $unitModel = new UnitModel();
 
@@ -54,36 +56,16 @@ class DashboardApi extends BaseApiController
             return $d >= $dateFrom && $d <= $dateTo;
         }));
 
-        $total    = count($visibleSubs);
-        $pending  = 0;
-        $approved = 0;
-        $rejected = 0;
-        $myQueue  = 0;
-
-        foreach ($visibleSubs as $s) {
-            $st  = (string) ($s['status'] ?? 'Pending');
-            $stg = (int) ($s['current_stage'] ?? 1);
-            if (in_array($st, ['Pending', 'Revisi'], true)) {
-                $pending++;
-                if ($myStage !== null && $stg === $myStage) {
-                    $myQueue++;
-                }
-            } elseif ($st === 'Approved') {
-                $approved++;
-            } elseif ($st === 'Rejected') {
-                $rejected++;
-            }
-        }
-
         // Build Line Chart trend series (daily if <= 31 days; monthly if > 31 days)
-        $startTs = strtotime($startDate);
-        $endTs   = strtotime($endDate);
-        $diffDay = (int) round(($endTs - $startTs) / 86400);
-        $trend   = [];
-        $soldTotal = $approved;
+        $startTs     = strtotime($startDate);
+        $endTs       = strtotime($endDate);
+        $diffDay     = (int) round(($endTs - $startTs) / 86400);
+        $trend       = [];
+        $soldTotal   = 0;
         $soldRevenue = 0;
         foreach ($visibleSubs as $s) {
             if (($s['status'] ?? '') === 'Approved') {
+                $soldTotal++;
                 $soldRevenue += (int) ($s['price'] ?? 0);
             }
         }
@@ -193,8 +175,30 @@ class DashboardApi extends BaseApiController
             $r['can_decide']   = $myStage !== null && in_array($r['status'], ['Pending', 'Revisi'], true) && (int) $r['current_stage'] === $myStage;
             $r['can_revisi']   = $r['can_decide'] && $myStage === Workflow::FINAL_STAGE;
             $r['can_resubmit'] = $this->isSales() && (int) $r['sales_user_id'] === $userId && $r['status'] === 'Revisi' && (int) $r['current_stage'] === 0;
+            SubmissionApi::attachTimeoutMeta($r);
         }
         unset($r);
+
+        $total    = count($visibleSubs);
+        $pending  = 0;
+        $approved = 0;
+        $rejected = 0;
+        $myQueue  = 0;
+
+        foreach ($visibleSubs as $s) {
+            $st  = (string) ($s['status'] ?? 'Pending');
+            $stg = (int) ($s['current_stage'] ?? 1);
+            if (in_array($st, ['Pending', 'Revisi'], true) && empty($s['is_expired_revisi'])) {
+                $pending++;
+                if ($myStage !== null && $stg === $myStage) {
+                    $myQueue++;
+                }
+            } elseif ($st === 'Approved') {
+                $approved++;
+            } elseif ($st === 'Rejected') {
+                $rejected++;
+            }
+        }
 
         return $this->jsonOk([
             'kpi' => [

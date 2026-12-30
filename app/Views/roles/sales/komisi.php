@@ -27,10 +27,10 @@
           <option value="all">Semua status</option>
           <option value="Approved">Disetujui (Cair)</option>
           <option value="Pending">Diproses</option>
-          <option value="Revisi">Revisi (Direksi)</option>
+          <option value="Revisi">Revisi / Kadaluarsa</option>
           <option value="Rejected">Ditolak</option>
         </select>
-        <button type="button" class="btn btn--ghost" onclick="BCR.resetKomisiFilter()">Reset</button>
+        <button type="button" id="komisi-reset-btn" class="btn btn--ghost" onclick="BCR.resetKomisiFilter()" hidden>Reset</button>
       </div>
     </div>
 

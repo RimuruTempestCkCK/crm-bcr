@@ -38,11 +38,11 @@
             <option value="mine">Menunggu saya</option>
           <?php endif; ?>
           <option value="Pending">Diproses</option>
-          <option value="Revisi">Revisi (Direksi)</option>
+          <option value="Revisi">Revisi / Kadaluarsa</option>
           <option value="Approved">Disetujui</option>
           <option value="Rejected">Ditolak</option>
         </select>
-        <button type="button" class="btn btn--ghost" onclick="BCR.resetSubFilter()">Reset</button>
+        <button type="button" id="sub-reset-btn" class="btn btn--ghost" onclick="BCR.resetSubFilter()" hidden>Reset</button>
       </div>
     </div>
 

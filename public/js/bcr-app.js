@@ -202,14 +202,32 @@
     }
   }
 
-  function statusBadge(status, stageShort = '') {
+  function statusBadge(status, stageShort = '', isExpired = false) {
     const s = String(status || '').toLowerCase();
     if (s === 'approved' || s === 'disetujui') return `<span class="badge success dot">Disetujui</span>`;
     if (s === 'rejected' || s === 'ditolak') return `<span class="badge danger dot">Ditolak</span>`;
-    if (s === 'revisi') return `<span class="badge bcr-badge-hold dot">Revisi (Direksi)</span>`;
+    if (s === 'revisi') {
+      return isExpired
+        ? `<span class="badge bcr-badge-hold dot">Kadaluarsa (3 Hari)</span>`
+        : `<span class="badge bcr-badge-hold dot">Revisi (Direksi)</span>`;
+    }
     const who = String(stageShort || '').trim();
     const label = who ? `Menunggu Approval ${who}` : 'Menunggu Approval';
     return `<span class="badge warning dot">${esc(label)}</span>`;
+  }
+
+  function formatSlaHint(deadlineAt) {
+    if (!deadlineAt) return '';
+    const endMs = new Date(String(deadlineAt).replace(' ', 'T')).getTime();
+    if (isNaN(endMs)) return '';
+    const diffMs = endMs - Date.now();
+    if (diffMs <= 0) return 'Melewati batas 3 hari';
+    const totalHours = Math.floor(diffMs / 3600000);
+    const days = Math.floor(totalHours / 24);
+    const hours = totalHours % 24;
+    if (days > 0) return `Sisa waktu: ${days}h ${hours}j`;
+    const mins = Math.max(1, Math.floor((diffMs % 3600000) / 60000));
+    return hours > 0 ? `Sisa waktu: ${hours}j ${mins}m` : `Sisa waktu: ${mins}m`;
   }
 
   function normalizeUnitStatus(status) {
@@ -238,6 +256,8 @@
     const curr = Number(sub.current_stage || 1);
     const logs = sub.approvals || [];
     const rejStage = logs.find((l) => l.decision === 'Rejected')?.stage_no;
+    const lastExp = [...logs].reverse().find((l) => String(l.decision || '').toLowerCase() === 'expired');
+    const expStage = (st === 'Revisi' && sub.is_expired_revisi && lastExp) ? Number(lastExp.stage_no || 0) : 0;
     return (
       `<div class="bcr-steps">` +
       STAGES.map((stg, idx) => {
@@ -248,6 +268,9 @@
           else cls = 'is-done';
         } else if (st === 'Rejected' && Number(rejStage) === stg.no) {
           cls = 'is-rej';
+        } else if (expStage > 0) {
+          if (stg.no < expStage) cls = 'is-done';
+          else if (stg.no === expStage) cls = 'is-rej';
         } else if ((st === 'Pending' || st === 'Revisi') && stg.no === curr) {
           cls = 'is-curr';
         }
@@ -630,15 +653,15 @@
       .map(
         (s) => `
         <tr>
-          <td class="cell-name">${esc(s.submission_code)}<div style="font-weight:400;font-size:12px;color:var(--t-muted)">${esc(fmtDate(s.submitted_at))}</div></td>
+          <td class="cell-name">${esc(s.submission_code)}<div style="font-size:12px;color:var(--t-muted)">${esc(fmtDate(s.submitted_at))}</div></td>
           <td><span class="bcr-mono">${esc(s.unit_code)}</span></td>
-          <td><strong>${esc(s.buyer_name)}</strong><div style="font-size:12px;color:var(--t-muted)">${esc(s.buyer_phone)}</div></td>
+          <td>${esc(s.buyer_name)}<div style="font-size:12px;color:var(--t-muted)">${esc(s.buyer_phone)}</div></td>
           <td>${esc(s.sales_name)}</td>
           <td class="cell-price">${esc(rp(s.price))}</td>
-          <td>${renderMiniSteps(s)}</td>
+          <td>${renderMiniSteps(s)}${s.approval_deadline_at ? `<div style="font-size:11px;color:var(--t-muted);margin-top:3px">${esc(formatSlaHint(s.approval_deadline_at))}</div>` : ''}</td>
           <td style="text-align:end">
             <button type="button" class="btn btn--sm ${(s.can_decide || s.can_resubmit) ? 'btn--primary' : 'btn--ghost'}" onclick="BCR.openSubmissionDetail(${s.id})">
-              ${s.can_resubmit ? 'Revisi' : s.can_decide ? 'Proses' : 'Detail'}
+              ${s.can_resubmit ? (s.is_expired_revisi ? 'Ajukan Ulang' : 'Revisi') : s.can_decide ? 'Proses' : 'Detail'}
             </button>
           </td>
         </tr>`
@@ -713,7 +736,7 @@
   function printSubmissionsList() {
     const list = getFilteredSubmissions();
     const q = (document.getElementById('sub-search')?.value || '').trim();
-    const stLabels = { all: 'Semua Status', mine: 'Menunggu Saya', Pending: 'Diproses', Revisi: 'Revisi (Direksi)', Approved: 'Disetujui', Rejected: 'Ditolak' };
+    const stLabels = { all: 'Semua Status', mine: 'Menunggu Saya', Pending: 'Diproses', Revisi: 'Revisi / Kadaluarsa', Approved: 'Disetujui', Rejected: 'Ditolak' };
     const filterInfo = [stLabels[state.subFilter] || state.subFilter];
     if (q) filterInfo.push(`Pencarian: "${q}"`);
 
@@ -721,14 +744,14 @@
       ? `<tr><td colspan="9" style="text-align:center;color:#647871;padding:18px">Tidak ada data pengajuan yang sesuai dengan filter.</td></tr>`
       : list.map((s, idx) => `<tr>
           <td style="text-align:center">${idx + 1}</td>
-          <td style="white-space:nowrap"><b>${esc(s.submission_code)}</b><div style="font-size:10px;color:#647871">${esc(fmtDate(s.submitted_at))}</div></td>
-          <td style="text-align:center"><b>${esc(s.unit_code)}</b></td>
+          <td style="white-space:nowrap">${esc(s.submission_code)}<div style="font-size:10px;color:#647871">${esc(fmtDate(s.submitted_at))}</div></td>
+          <td style="text-align:center">${esc(s.unit_code)}</td>
           <td>${esc(s.buyer_name)}<div style="font-size:10px;color:#647871">${esc(s.buyer_phone || '')}</div></td>
           <td>${esc(s.sales_name)}</td>
           <td>${esc(s.payment_method || '-')}</td>
           <td style="text-align:right;white-space:nowrap">${esc(rp(s.price))}</td>
           <td style="text-align:center">${esc(s.stage_short || '-')}</td>
-          <td style="text-align:center">${esc(stLabels[s.status] || s.status)}</td>
+          <td style="text-align:center">${esc(s.is_expired_revisi ? 'Kadaluarsa (3 Hari)' : (stLabels[s.status] || s.status))}</td>
         </tr>`).join('');
 
     const sumPrice = list.reduce((a, s) => a + Number(s.price || 0), 0);
@@ -748,7 +771,7 @@
         th, td { border: 1px solid #cbd5e1; padding: 6px 8px; vertical-align: top; }
         th { background: #113b31; color: #fff; font-weight: 600; text-align: center; }
         tbody tr:nth-child(even) td { background: #f7faf8; }
-        tfoot td { background: #e6f2ee; color: #113b31; font-weight: 700; border-top: 2px solid #113b31; }
+        tfoot td { background: #e6f2ee; color: #113b31; font-weight: 400; border-top: 2px solid #113b31; }
       </style></head><body>
       <h1>Data Pengajuan &amp; Approval - Bumi Citra Regency</h1>
       <p class="sub">${esc(filterInfo.join(' · '))} &middot; ${list.length} data &middot; Dicetak ${esc(fmtDate(new Date().toISOString()))}</p>
@@ -762,10 +785,18 @@
     w.document.close();
   }
 
+  function toggleResetBtn(id, active) {
+    const btn = document.getElementById(id);
+    if (btn) btn.hidden = !active;
+  }
+
   function renderSubmissions() {
     updateSubExportLink();
     const tbody = document.getElementById('sub-tbody');
     if (!tbody) return;
+    const q = (document.getElementById('sub-search')?.value || '').trim();
+    const isFiltered = q !== '' || state.subFilter !== 'all';
+    toggleResetBtn('sub-reset-btn', isFiltered);
     const list = getFilteredSubmissions();
 
     const pg = paginate(list, state.subPage, PAGE_SIZE);
@@ -773,7 +804,7 @@
     renderPagination('sub-pagination', pg, 'setSubPage');
 
     if (pg.rows.length === 0) {
-      tbody.innerHTML = `<tr><td colspan="8" class="bcr-empty">Tidak ada pengajuan yang cocok dengan filter saat ini. Klik Reset untuk menampilkan semua data.</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="8" class="bcr-empty">${isFiltered ? 'Tidak ada pengajuan yang cocok dengan filter saat ini. Klik Reset untuk menampilkan semua data.' : 'Belum ada data pengajuan.'}</td></tr>`;
       return;
     }
 
@@ -781,16 +812,16 @@
       .map(
         (s) => `
         <tr>
-          <td class="cell-name">${esc(s.submission_code)}<div style="font-weight:400;font-size:12px;color:var(--t-muted)">${esc(fmtDate(s.submitted_at))}</div></td>
+          <td class="cell-name">${esc(s.submission_code)}<div style="font-size:12px;color:var(--t-muted)">${esc(fmtDate(s.submitted_at))}</div></td>
           <td><span class="bcr-mono">${esc(s.unit_code)}</span></td>
-          <td><strong>${esc(s.buyer_name)}</strong><div style="font-size:12px;color:var(--t-muted)">${esc(s.buyer_phone)}</div></td>
+          <td>${esc(s.buyer_name)}<div style="font-size:12px;color:var(--t-muted)">${esc(s.buyer_phone)}</div></td>
           <td>${esc(s.sales_name)}</td>
-          <td class="cell-price">${esc(rp(s.price))}<div style="font-weight:400;font-size:12px;color:var(--t-muted)">${esc(s.payment_method)}</div></td>
-          <td>${renderMiniSteps(s)}</td>
-          <td>${statusBadge(s.status, s.stage_short)}</td>
+          <td class="cell-price">${esc(rp(s.price))}<div style="font-size:12px;color:var(--t-muted)">${esc(s.payment_method)}</div></td>
+          <td>${renderMiniSteps(s)}${s.approval_deadline_at ? `<div style="font-size:11px;color:var(--t-muted);margin-top:3px">${esc(formatSlaHint(s.approval_deadline_at))}</div>` : ''}</td>
+          <td>${statusBadge(s.status, s.stage_short, Boolean(s.is_expired_revisi))}</td>
           <td style="text-align:end">
             <button type="button" class="btn btn--sm ${(s.can_decide || s.can_resubmit) ? 'btn--primary' : 'btn--ghost'}" onclick="BCR.openSubmissionDetail(${s.id})">
-              ${s.can_resubmit ? 'Revisi' : s.can_decide ? 'Proses' : 'Detail'}
+              ${s.can_resubmit ? (s.is_expired_revisi ? 'Ajukan Ulang' : 'Revisi') : s.can_decide ? 'Proses' : 'Detail'}
             </button>
           </td>
         </tr>`
@@ -1139,7 +1170,15 @@
           : logs
               .map((l) => {
                 const dec = String(l.decision || '').toLowerCase();
-                const decText = dec === 'submitted' ? 'Diajukan' : dec === 'approved' ? 'Disetujui' : dec === 'revisi' ? 'Revisi' : 'Ditolak';
+                const decText = dec === 'submitted'
+                  ? 'Diajukan'
+                  : dec === 'approved'
+                    ? 'Disetujui'
+                    : dec === 'revisi'
+                      ? 'Revisi'
+                      : dec === 'expired'
+                        ? 'Kadaluarsa (3 Hari)'
+                        : 'Ditolak';
                 return `
                   <div class="bcr-tl-item ${dec}">
                     <div class="bcr-tl-top">
@@ -1223,15 +1262,25 @@
         : '';
 
       const lastRevisi = [...logs].reverse().find((l) => String(l.decision || '').toLowerCase() === 'revisi');
-      const revisiBannerHtml = (s.status === 'Revisi' && lastRevisi && !s.can_resubmit)
-        ? `<div class="alert warning bcr-alert-compact"><div class="body"><strong>Catatan Revisi Direksi (${esc(lastRevisi.actor_name)}):</strong>\n${esc(lastRevisi.note || '-')}</div></div>`
+      const lastExpired = [...logs].reverse().find((l) => String(l.decision || '').toLowerCase() === 'expired');
+      const isExpRev = Boolean(s.is_expired_revisi);
+      const returnBannerBody = isExpRev && lastExpired
+        ? `<strong>Otomatis Kembali (Batas Waktu 3 Hari di Tahap ${esc(lastExpired.stage_label)}):</strong>\n${esc(lastExpired.note || 'Unit kembali Tersedia dan pengajuan perlu diajukan ulang.')}`
+        : lastRevisi
+          ? `<strong>Catatan Revisi Direksi (${esc(lastRevisi.actor_name)}):</strong>\n${esc(lastRevisi.note || '-')}`
+          : '';
+      const revisiBannerHtml = (s.status === 'Revisi' && returnBannerBody && !s.can_resubmit)
+        ? `<div class="alert warning bcr-alert-compact"><div class="body">${returnBannerBody}</div></div>`
         : '';
       const resubmitHtml = s.can_resubmit
         ? `
           <div class="bcr-decision">
-            <strong>Perlu Revisi &amp; Kirim Ulang oleh Sales</strong>
-            ${lastRevisi ? `<div class="alert warning bcr-alert-compact"><div class="body"><strong>Catatan Direksi (${esc(lastRevisi.actor_name)}):</strong>\n${esc(lastRevisi.note || '-')}</div></div>` : ''}
-            <form id="resubmit-sub-form" onsubmit="BCR.submitResubmit(event, ${s.id})">
+            <strong>${isExpRev ? 'Pengajuan Ulang (Melewati Batas 3 Hari)' : 'Perlu Revisi &amp; Kirim Ulang oleh Sales'}</strong>
+            ${returnBannerBody ? `<div class="alert warning bcr-alert-compact"><div class="body">${returnBannerBody}</div></div>` : ''}
+            <div id="resubmit-trigger-wrap" class="form-actions" style="margin-top:4px;justify-content:flex-start">
+              <button type="button" class="btn btn--primary" onclick="BCR.toggleResubmitForm(true)">${isExpRev ? 'Ajukan Ulang Sekarang' : 'Edit &amp; Kirim Ulang'}</button>
+            </div>
+            <form id="resubmit-sub-form" style="display:none;margin-top:10px" onsubmit="BCR.submitResubmit(event, ${s.id})">
               <div class="form-grid">
                 <div class="field">
                   <label class="field-label" for="rs_buyer_name">Nama Pembeli</label>
@@ -1273,19 +1322,23 @@
                   <div id="rs_komisi_hint" class="bcr-field-hint">Otomatis sesuai SOP Komisi Sales.</div>
                 </div>
                 <div class="field span-2">
-                  <label class="field-label" for="rs_sales_note">Catatan Sales (tanggapan revisi)</label>
-                  <textarea id="rs_sales_note" name="sales_note" class="textarea" placeholder="Jelaskan perbaikan yang telah dilakukan..."></textarea>
+                  <label class="field-label" for="rs_sales_note">Catatan Sales (${isExpRev ? 'opsional' : 'tanggapan revisi'})</label>
+                  <textarea id="rs_sales_note" name="sales_note" class="textarea" placeholder="Jelaskan perbaikan atau alasan pengajuan ulang..."></textarea>
                 </div>
               </div>
               <div class="form-actions" style="margin-top:10px">
+                <button type="button" class="btn btn--ghost" onclick="BCR.toggleResubmitForm(false)">Batal</button>
                 <button type="submit" class="btn btn--primary">Kirim Ulang ke SM</button>
               </div>
             </form>
           </div>`
         : '';
 
+      const slaInfo = s.approval_deadline_at
+        ? ` &middot; ${esc(formatSlaHint(s.approval_deadline_at))} (batas ${esc(fmtDate(s.approval_deadline_at))})`
+        : '';
       const pendingInfoHtml = (s.status === 'Pending' || s.status === 'Revisi') && s.stage_label
-        ? `<div style="font-size:12.5px;color:var(--t-muted);margin-top:6px">${s.status === 'Revisi' ? 'Dikembalikan ke:' : 'Tahap aktif:'} <strong style="color:var(--t-base)">${esc(s.stage_label)}</strong></div>`
+        ? `<div style="font-size:12.5px;color:var(--t-muted);margin-top:6px">${s.status === 'Revisi' ? (isExpRev ? 'Status: Kembali ke Sales' + (s.expired_stage_label ? ' (berhenti di ' + esc(s.expired_stage_label) + ')' : '') : 'Dikembalikan ke:') : 'Tahap aktif:'} ${s.status === 'Revisi' && isExpRev ? '' : `<strong style="color:var(--t-base)">${esc(s.stage_label)}</strong>`}${slaInfo}</div>`
         : '';
 
       openModal(
@@ -1293,7 +1346,7 @@
         `
         <div class="bcr-info-grid">
           <div class="bcr-info-item"><span>Unit</span><b>${esc(s.unit_code)}</b></div>
-          <div class="bcr-info-item"><span>Status</span><div>${statusBadge(s.status, s.stage_short)}</div></div>
+          <div class="bcr-info-item"><span>Status</span><div>${statusBadge(s.status, s.stage_short, isExpRev)}</div></div>
           <div class="bcr-info-item"><span>Pembeli</span><b>${esc(s.buyer_name)}</b></div>
           <div class="bcr-info-item"><span>No. HP</span><b>${esc(s.buyer_phone)}</b></div>
           <div class="bcr-info-item"><span>Sales</span><b>${esc(s.sales_name)}</b></div>
@@ -1457,6 +1510,14 @@
     if (show) document.getElementById('dec_note')?.focus();
   }
 
+  function toggleResubmitForm(show) {
+    const form = document.getElementById('resubmit-sub-form');
+    const trigger = document.getElementById('resubmit-trigger-wrap');
+    if (form) form.style.display = show ? 'block' : 'none';
+    if (trigger) trigger.style.display = show ? 'none' : 'flex';
+    if (show) document.getElementById('rs_buyer_name')?.focus();
+  }
+
   async function submitDecision(id, decision) {
     const note = (document.getElementById('dec_note')?.value || '').trim();
     if ((decision === 'reject' || decision === 'revisi') && note === '') {
@@ -1590,12 +1651,12 @@
         return `
           <tr class="bcr-clickable-row" onclick="BCR.filterByBlock('${esc(b.block)}')" title="Klik untuk sorot Blok ${esc(b.block)}">
             <td>${esc(b.no)}</td>
-            <td><strong>${esc(b.block)}</strong></td>
+            <td>${esc(b.block)}</td>
             <td><span class="bcr-mono">${esc(b.building_type)}</span></td>
             <td style="text-align:end">${esc(b.std_siteplan)}</td>
             <td style="text-align:end">${esc(b.sdt_siteplan)}</td>
-            <td style="text-align:end;font-weight:600">${esc(b.total_siteplan)}</td>
-            <td style="text-align:end;font-weight:600">${esc(b.master_count)}</td>
+            <td style="text-align:end">${esc(b.total_siteplan)}</td>
+            <td style="text-align:end">${esc(b.master_count)}</td>
             <td style="text-align:end" class="bcr-txt-ok">${esc(b.avail_count)}</td>
             <td style="text-align:end" class="bcr-txt-warn">${esc(b.hold_count)}</td>
             <td style="text-align:end">${esc(other)}</td>
@@ -1647,7 +1708,7 @@
             : '<span style="color:var(--t-muted)">-</span>';
           return `
           <tr>
-            <td><strong>${esc(s.name)}</strong><div class="bcr-field-hint">${esc(terms || '-')}</div></td>
+            <td>${esc(s.name)}<div class="bcr-field-hint">${esc(terms || '-')}</div></td>
             <td style="text-align:center;white-space:nowrap">${quotaHtml}</td>
             <td style="text-align:end;width:190px">
               <input type="number" min="0" step="100000" class="input bcr-bf-scheme-input" data-id="${s.id}" aria-label="Booking Fee ${esc(s.name)}" value="${Number(s.booking_fee || 0)}" required />
@@ -2170,10 +2231,10 @@
                 const rowPickable = canPickPrice && !q.isFull;
                 return `
                 <tr${rowPickable ? ` class="bcr-clickable-row" data-unit-id="${u.id}" data-pm="${esc(k)}" onclick="BCR.openNewSubmission(Number(this.dataset.unitId), this.dataset.pm)"` : ''}>
-                  <td><strong>${esc(k)}</strong>${terms ? `<div class="bcr-field-hint" style="margin-top:2px">${esc(terms)}</div>` : ''}</td>
+                  <td>${esc(k)}${terms ? `<div class="bcr-field-hint" style="margin-top:2px">${esc(terms)}</div>` : ''}</td>
                   <td style="text-align:center;white-space:nowrap">${quotaHtml}</td>
                   <td style="text-align:end;color:var(--t-muted);white-space:nowrap">${esc(rp(getSchemeBookingFee(k)))}</td>
-                  <td style="text-align:end;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap">${esc(rp(v))}</td>
+                  <td style="text-align:end;font-variant-numeric:tabular-nums;white-space:nowrap">${esc(rp(v))}</td>
                   ${canPickPrice ? `<td style="text-align:end;white-space:nowrap">${q.isFull ? '<button type="button" class="btn btn--ghost btn--sm" disabled>Penuh</button>' : `<button type="button" class="btn btn--primary btn--sm" data-unit-id="${u.id}" data-pm="${esc(k)}" onclick="event.stopPropagation();BCR.openNewSubmission(Number(this.dataset.unitId), this.dataset.pm)">Pilih</button>`}</td>` : ''}
                 </tr>`;
               }).join('')}</tbody>
@@ -2253,8 +2314,8 @@
         return `
           <tr>
             <td class="cell-name">${esc(u.code)}</td>
-            <td><strong>Blok ${esc(u.block)}</strong>${u.category ? `<div style="font-size:12px;color:var(--t-muted)">${esc(u.category)}</div>` : ''}</td>
-            <td><strong>${esc(u.unit_type)}</strong><div style="font-size:12px;color:var(--t-muted)">LB ${esc(u.building_area)} / LT ${esc(u.land_area)} m&sup2;</div></td>
+            <td>Blok ${esc(u.block)}${u.category ? `<div style="font-size:12px;color:var(--t-muted)">${esc(u.category)}</div>` : ''}</td>
+            <td>${esc(u.unit_type)}<div style="font-size:12px;color:var(--t-muted)">LB ${esc(u.building_area)} / LT ${esc(u.land_area)} m&sup2;</div></td>
             <td class="cell-price">${esc(rp(u.base_price))}</td>
             <td>${unitBadge(u.status, u.pending_stage_short)}</td>
             <td>${esc(u.notes || '-')}</td>
@@ -2431,6 +2492,8 @@
     const tbody = document.getElementById('user-tbody');
     if (!tbody) return;
     const q = (document.getElementById('user-search')?.value || '').trim().toLowerCase();
+    const isFiltered = q !== '' || state.userFilter !== 'all';
+    toggleResetBtn('user-reset-btn', isFiltered);
     const list = state.users.filter((u) => {
       if (state.userFilter !== 'all' && u.role !== state.userFilter) return false;
       if (q) {
@@ -2445,7 +2508,7 @@
     renderPagination('user-pagination', pg, 'setUserPage');
 
     if (pg.rows.length === 0) {
-      tbody.innerHTML = `<tr><td colspan="5" class="bcr-empty">Tidak ada user yang cocok dengan pencarian atau filter role. Klik Reset untuk melihat semua user.</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="5" class="bcr-empty">${isFiltered ? 'Tidak ada user yang cocok dengan pencarian atau filter role. Klik Reset untuk melihat semua user.' : 'Belum ada data user.'}</td></tr>`;
       return;
     }
 
@@ -2637,11 +2700,19 @@
           : logs
               .map((l, idx) => {
                 const decKey = String(l.decision || '').toLowerCase();
-                const dec = decKey === 'submitted' ? 'Diajukan' : decKey === 'approved' ? 'Disetujui' : decKey === 'revisi' ? 'Revisi' : 'Ditolak';
-                const decCls = decKey === 'rejected' ? 'dec-rej' : decKey === 'approved' ? 'dec-ok' : decKey === 'revisi' ? 'dec-rev' : 'dec-sub';
+                const dec = decKey === 'submitted'
+                  ? 'Diajukan'
+                  : decKey === 'approved'
+                    ? 'Disetujui'
+                    : decKey === 'revisi'
+                      ? 'Revisi'
+                      : decKey === 'expired'
+                        ? 'Kadaluarsa (3 Hari)'
+                        : 'Ditolak';
+                const decCls = decKey === 'rejected' ? 'dec-rej' : decKey === 'approved' ? 'dec-ok' : (decKey === 'revisi' || decKey === 'expired') ? 'dec-rev' : 'dec-sub';
                 return `<tr>
                   <td style="text-align:center">${idx + 1}</td>
-                  <td><b>${esc(l.stage_label)}</b></td>
+                  <td>${esc(l.stage_label)}</td>
                   <td>${esc(l.actor_name)}<div style="font-size:10.5px;color:#647871">${esc(l.actor_role)}</div></td>
                   <td><span class="pill ${decCls}">${esc(dec)}</span></td>
                   <td style="white-space:pre-wrap">${esc(l.note || '-')}</td>
@@ -2651,7 +2722,7 @@
               .join('');
 
       const stKey = String(s.status || '').toLowerCase();
-      const stLabel = stKey === 'approved' ? 'DISETUJUI FINAL' : stKey === 'rejected' ? 'DITOLAK' : stKey === 'revisi' ? 'REVISI (DIREKSI)' : `MENUNGGU APPROVAL ${String(s.stage_short || s.stage_label || '').toUpperCase()}`;
+      const stLabel = stKey === 'approved' ? 'DISETUJUI FINAL' : stKey === 'rejected' ? 'DITOLAK' : stKey === 'revisi' ? (s.is_expired_revisi ? 'KADALUARSA (3 HARI)' : 'REVISI (DIREKSI)') : `MENUNGGU APPROVAL ${String(s.stage_short || s.stage_label || '').toUpperCase()}`;
       const stCls = stKey === 'approved' ? 'st-ok' : stKey === 'rejected' ? 'st-rej' : 'st-proc';
       const logoUrl = `${cfg.baseUrl || window.location.origin}/img/logo-bcr.png`;
       const printedAt = fmtDate(new Date().toISOString());
@@ -2856,10 +2927,20 @@
 
   const fmtPct = (v) => String(Number(v ?? 1.5)).replace('.', ',');
 
+  function updateRekapResetBtn() {
+    const q = (document.getElementById('rekap-search')?.value || '').trim();
+    const yearEl = document.getElementById('rekap-year-select');
+    const year = yearEl ? yearEl.value : (state.rekapYear || CURRENT_REKAP_YEAR);
+    const isFiltered = q !== '' || state.rekapStatus !== 'all' || year !== CURRENT_REKAP_YEAR;
+    toggleResetBtn('rekap-reset-btn', isFiltered);
+    return isFiltered;
+  }
+
   async function loadRekap() {
     const yearEl = document.getElementById('rekap-year-select');
     const year = yearEl ? yearEl.value : CURRENT_REKAP_YEAR;
     state.rekapYear = year;
+    updateRekapResetBtn();
     updateRekapExportLink();
     try {
       const data = await api(`/api/submissions/rekap?year=${encodeURIComponent(year)}`);
@@ -2941,7 +3022,7 @@
         const valLabel = r.calc_type === 'percent' ? `${fmtPct(r.value)}%` : rp(r.value);
         return `
           <tr>
-            <td><strong>${esc(r.name)}</strong></td>
+            <td>${esc(r.name)}</td>
             <td><span class="badge info">${esc(r.recipient_role)}</span></td>
             <td class="bcr-comm-val">${esc(valLabel)}</td>
             <td style="text-align:end">
@@ -3058,9 +3139,9 @@
       : items
           .map((it, idx) => `
             <tr>
-              <td><strong>${esc(it.name)}</strong>${it.calc_type === 'percent' ? ` (${esc(fmtPct(it.value))}%)` : ''}</td>
+              <td>${esc(it.name)}${it.calc_type === 'percent' ? ` (${esc(fmtPct(it.value))}%)` : ''}</td>
               <td><span class="badge">${esc(it.recipient_role || 'Sales')}</span></td>
-              <td style="text-align:end;font-weight:600">${esc(rp(it.amount))}</td>
+              <td style="text-align:end">${esc(rp(it.amount))}</td>
               <td style="text-align:end">
                 <button type="button" class="btn btn--soft-danger btn--sm" onclick="BCR.deleteCustomKomisiItem(${r.id}, ${idx})">Hapus</button>
               </td>
@@ -3076,13 +3157,11 @@
         <div class="bcr-info-item"><span>Nilai Jual</span><b>${esc(rp(r.price))}</b></div>
         <div class="bcr-info-item"><span>Total Komisi</span><b class="bcr-txt-ok">${esc(rp(r.komisi))}</b></div>
       </div>
-      <div class="table-scroll" style="max-height:200px;overflow-y:auto;margin-bottom:14px">
-        <table class="table">
-          <thead><tr><th>Item Komisi / Reward</th><th>Penerima</th><th style="text-align:end">Nominal</th><th style="text-align:end">Aksi</th></tr></thead>
-          <tbody>${rowsHtml}</tbody>
-        </table>
+      <div class="bcr-sched-head">
+        <span class="bcr-sched-title">Daftar Item &amp; Reward (${items.length})</span>
+        <button type="button" class="btn btn--primary btn--sm" id="ck-add-btn" onclick="BCR.toggleCustomKomisiForm(true)">Tambah Item</button>
       </div>
-      <form id="custom-komisi-form" onsubmit="BCR.submitCustomKomisiItem(event, ${r.id})" style="padding:12px;border:1px solid var(--border);border-radius:10px;background:var(--bg-hover)">
+      <form id="custom-komisi-form" style="display:none;padding:12px;border:1px solid var(--border);border-radius:10px;background:var(--bg-hover);margin-bottom:12px" onsubmit="BCR.submitCustomKomisiItem(event, ${r.id})">
         <div style="font-weight:600;font-size:13px;margin-bottom:8px">Tambah Item / Reward Custom</div>
         <div class="form-grid">
           <div class="field span-2">
@@ -3109,9 +3188,16 @@
           </div>
         </div>
         <div class="form-actions" style="margin-top:10px">
-          <button type="submit" class="btn btn--primary btn--sm">Tambah Item</button>
+          <button type="button" class="btn btn--ghost btn--sm" onclick="BCR.toggleCustomKomisiForm(false)">Batal</button>
+          <button type="submit" class="btn btn--primary btn--sm">Simpan Item</button>
         </div>
-      </form>`,
+      </form>
+      <div class="table-scroll" style="max-height:240px;overflow-y:auto">
+        <table class="table">
+          <thead><tr><th>Item Komisi / Reward</th><th>Penerima</th><th style="text-align:end">Nominal</th><th style="text-align:end">Aksi</th></tr></thead>
+          <tbody>${rowsHtml}</tbody>
+        </table>
+      </div>`,
       `<button type="button" class="btn btn--ghost" onclick="BCR.closeModal()">Tutup</button>`
     );
   }
@@ -3181,7 +3267,7 @@
     const list = getFilteredRekapRows();
     const fmtNum = (n) => Number(n || 0).toLocaleString('en-US');
     const yearLabel = state.rekapYear === 'all' ? 'Semua Tahun' : `Tahun ${state.rekapYear}`;
-    const stLabels = { all: 'Semua Status', Lunas: 'Lunas', Approved: 'Berjalan', Pending: 'Diproses', Revisi: 'Revisi (Direksi)', Rejected: 'Ditolak' };
+    const stLabels = { all: 'Semua Status', Lunas: 'Lunas', Approved: 'Berjalan', Pending: 'Diproses', Revisi: 'Revisi / Kadaluarsa', Rejected: 'Ditolak' };
     const q = (document.getElementById('rekap-search')?.value || '').trim();
     const parts = [yearLabel, state.rekapMode === 'matrix' ? 'Cash In Bulanan' : 'Ringkasan', `Status: ${stLabels[state.rekapStatus] || state.rekapStatus}`];
     if (q) parts.push(`Pencarian: "${q}"`);
@@ -3201,14 +3287,14 @@
         ? '<tr><td colspan="10" style="text-align:center;color:#647871;padding:18px">Tidak ada data rekap yang sesuai dengan filter.</td></tr>'
         : list.map((r, i) => `<tr>
             <td style="text-align:center">${i + 1}</td>
-            <td style="text-align:center"><b>${esc(r.unit_code)}</b></td>
-            <td><b>${esc(r.buyer_name)}</b><div style="font-size:9.5px;color:#647871">${esc(r.sales_name || '-')} · ${esc(r.periode || '')}</div></td>
+            <td style="text-align:center">${esc(r.unit_code)}</td>
+            <td>${esc(r.buyer_name)}<div style="font-size:9.5px;color:#647871">${esc(r.sales_name || '-')} · ${esc(r.periode || '')}</div></td>
             <td style="text-align:right">${esc(fmtNum(r.price))}</td>
             <td style="text-align:right">${esc(fmtNum(r.commission ?? calcCommissionPreview(r.price, null).total))}</td>
             <td>${esc(r.payment_method || '-')}</td>
             <td style="text-align:right">${esc(fmtNum(r.total_paid))}</td>
             <td style="text-align:right">${esc(fmtNum(r.remaining))}</td>
-            <td style="text-align:center">${esc(stLabels[r.status] || r.status)}</td>
+            <td style="text-align:center">${esc(r.is_expired_revisi ? 'Kadaluarsa (3 Hari)' : (stLabels[r.status] || r.status))}</td>
             <td style="text-align:center">${Number(r.progress_pct || 0)}%</td>
           </tr>`).join('');
       footHtml = `<tr><td colspan="3">Total (${list.length} data)</td><td style="text-align:right">${esc(fmtNum(sumPriceAll))}</td><td style="text-align:right">${esc(fmtNum(sumKomisiAll))}</td><td></td><td style="text-align:right">${esc(fmtNum(sumPaidAll))}</td><td style="text-align:right">${esc(fmtNum(sumRemAll))}</td><td colspan="2"></td></tr>`;
@@ -3221,7 +3307,7 @@
         ? `<tr><td colspan="${totalCols}" style="text-align:center;color:#647871;padding:18px">Tidak ada data rekap yang sesuai dengan filter.</td></tr>`
         : list.map((r, i) => `<tr>
             <td style="text-align:center">${i + 1}</td>
-            <td style="text-align:center"><b>${esc(r.unit_code)}</b></td>
+            <td style="text-align:center">${esc(r.unit_code)}</td>
             <td>${esc(r.buyer_name)}</td>
             <td style="text-align:right">${esc(fmtNum(r.price))}</td>
             <td style="text-align:right">${esc(fmtNum(r.commission ?? calcCommissionPreview(r.price, null).total))}</td>
@@ -3254,7 +3340,7 @@
         th, td { border: 1px solid #cbd5e1; padding: ${state.rekapMode === 'matrix' ? '4px 5px' : '6px 8px'}; vertical-align: middle; white-space: nowrap; }
         th { background: #113b31; color: #fff; font-weight: 600; text-align: center; }
         tbody tr:nth-child(even) td { background: #f7faf8; }
-        tfoot td { background: #e6f2ee; color: #113b31; font-weight: 700; border-top: 2px solid #113b31; }
+        tfoot td { background: #e6f2ee; color: #113b31; font-weight: 400; border-top: 2px solid #113b31; }
       </style></head><body>
       <h1>Rekap Data Penjualan - Bumi Citra Regency</h1>
       <p class="sub">${esc(parts.join(' · '))} &middot; ${list.length} data &middot; Dicetak ${esc(fmtDate(new Date().toISOString()))}</p>
@@ -3271,6 +3357,7 @@
 
   function renderRekap() {
     updateRekapExportLink();
+    const isFiltered = updateRekapResetBtn();
     const thead = document.getElementById('rekap-thead');
     const tbody = document.getElementById('rekap-tbody');
     const tfoot = document.getElementById('rekap-tfoot');
@@ -3302,7 +3389,7 @@
       thead.innerHTML = '<tr>' + cols.map((h) => `<th scope="col">${esc(h)}</th>`).join('') + '</tr>';
 
       if (pg.rows.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="${cols.length}" class="bcr-empty">Belum ada data rekap penjualan.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="${cols.length}" class="bcr-empty">${isFiltered ? 'Tidak ada data rekap yang sesuai dengan filter. Klik Reset untuk menampilkan semua data.' : 'Belum ada data rekap penjualan.'}</td></tr>`;
         tfoot.innerHTML = '';
         return;
       }
@@ -3319,7 +3406,7 @@
             <tr ${rowClick}>
               <td>${startNo + i}</td>
               <td class="cell-name">${esc(r.unit_code)}</td>
-              <td><strong>${esc(r.buyer_name)}</strong><div style="font-size:11.5px;color:var(--t-muted)">Sales: ${esc(r.sales_name || '-')} &middot; ${esc(r.periode || '')}</div></td>
+              <td>${esc(r.buyer_name)}<div style="font-size:11.5px;color:var(--t-muted)">Sales: ${esc(r.sales_name || '-')} &middot; ${esc(r.periode || '')}</div></td>
               <td class="cell-price" style="text-align:end">${esc(fmtNum(r.price))}</td>
               <td class="cell-price bcr-txt-ok" style="text-align:end">${esc(fmtNum(komisiVal))}</td>
               <td>${esc(r.payment_method)}<div style="font-size:11.5px;color:var(--t-muted)">${esc(r.due_date_note || '')}</div></td>
@@ -3359,7 +3446,7 @@
 
     const totalCols = baseCols.length + months.length;
     if (pg.rows.length === 0) {
-      tbody.innerHTML = `<tr><td colspan="${totalCols}" class="bcr-empty">Belum ada data rekap penjualan.</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="${totalCols}" class="bcr-empty">${isFiltered ? 'Tidak ada data rekap yang sesuai dengan filter. Klik Reset untuk menampilkan semua data.' : 'Belum ada data rekap penjualan.'}</td></tr>`;
       tfoot.innerHTML = '';
       return;
     }
@@ -3411,98 +3498,230 @@
       </tr>`;
   }
 
+  let schedModalState = { contract: null, scheds: [], year: 'all', focusYm: '' };
+
   async function openRekapSchedule(id, focusYm = '') {
     try {
       const data = await api(`/api/submissions/rekap/${id}/schedule`);
       const c = data.contract;
       const scheds = data.schedules || [];
-      const paidTotal = scheds.reduce((a, s) => a + Number(s.amount_paid || 0), 0);
-      const rem = Math.max(0, Number(c.price || 0) - paidTotal);
-      const defaultYm = focusYm || (scheds[scheds.length - 1]?.period_ym || `${state.rekapYear || CURRENT_REKAP_YEAR}-01`);
-      const existing = scheds.find((s) => s.period_ym === defaultYm);
-
-      const canEditPay = Boolean(cfg.user.isAdmin);
-      const schedCols = canEditPay ? 6 : 5;
-      const schedRows =
-        scheds.length === 0
-          ? `<tr><td colspan="${schedCols}" class="bcr-empty">Belum ada pembayaran tercatat.</td></tr>`
-          : scheds
-              .map(
-                (s) => {
-                  const isPaid = Number(s.amount_paid || 0) > 0;
-                  const fillAmt = isPaid ? Number(s.amount_paid || 0) : Number(s.amount_due || 0);
-                  return `
-                <tr${canEditPay ? ` class="bcr-clickable-row" data-ym="${esc(s.period_ym)}" data-amount="${fillAmt}" data-note="${esc(s.note || '')}" onclick="BCR.fillScheduleEdit(this.dataset.ym, Number(this.dataset.amount), this.dataset.note)"` : ''}>
-                  <td><span class="bcr-mono">${esc(s.period_ym)}</span></td>
-                  <td style="text-align:end;color:var(--t-muted)">${Number(s.amount_due || 0) > 0 ? esc(rp(s.amount_due)) : '-'}</td>
-                  <td style="text-align:end;font-weight:600">${isPaid ? esc(rp(s.amount_paid)) : '-'}</td>
-                  <td><span class="badge ${isPaid ? 'success' : 'warning'} dot">${esc(s.status || (isPaid ? 'Lunas' : 'Belum Bayar'))}</span></td>
-                  <td style="font-size:12px;color:var(--t-muted)">${esc(s.note || '-')}</td>
-                  ${canEditPay ? `<td style="text-align:end"><button type="button" class="btn btn--ghost btn--sm">${isPaid ? 'Edit' : 'Catat'}</button></td>` : ''}
-                </tr>`;
-                }
-              )
-              .join('');
-
-      const payFormHtml = canEditPay
-        ? `
-        <form id="rekap-pay-form" onsubmit="BCR.submitRekapPayment(event, ${c.id})" style="padding:14px;border:1px solid var(--border);border-radius:10px;background:var(--bg-hover)">
-          <div style="font-weight:600;font-size:13px;margin-bottom:4px">Catat / Ubah Pembayaran Bulan</div>
-          <div class="bcr-req-note">* Wajib diisi</div>
-          <div class="form-grid" style="grid-template-columns:1fr 1fr">
-            <div class="field">
-              <label class="field-label" for="rp_ym">Bulan<span class="bcr-req" aria-hidden="true">*</span></label>
-              <input id="rp_ym" name="ym" class="input" type="month" value="${esc(defaultYm)}" required />
-            </div>
-            <div class="field">
-              <label class="field-label" for="rp_amount">Nominal (Rp)<span class="bcr-req" aria-hidden="true">*</span></label>
-              <input id="rp_amount" name="amount" class="input" type="number" min="0" value="${existing ? Number(existing.amount_paid || 0) : ''}" placeholder="0 untuk hapus" required />
-            </div>
-            <div class="field span-2">
-              <label class="field-label" for="rp_note">Catatan (opsional)</label>
-              <input id="rp_note" name="note" class="input" value="${esc(existing?.note || '')}" placeholder="No. transfer / keterangan" />
-            </div>
-          </div>
-          <div class="form-actions" style="margin-top:12px">
-            <button type="submit" class="btn btn--primary">Simpan Pembayaran</button>
-          </div>
-        </form>`
-        : '';
-
-      openModal(
-        `Jadwal Pembayaran: ${c.unit_code}`,
-        `
-        <div class="bcr-info-grid">
-          <div class="bcr-info-item"><span>Blok / Unit</span><b>${esc(c.unit_code)}</b></div>
-          <div class="bcr-info-item"><span>Pembeli</span><b>${esc(c.buyer_name)}</b></div>
-          <div class="bcr-info-item"><span>Nilai Jual</span><b>${esc(rp(c.price))}</b></div>
-          <div class="bcr-info-item"><span>Total Terbayar</span><b class="bcr-txt-ok">${esc(rp(paidTotal))}</b></div>
-          <div class="bcr-info-item"><span>Sisa Piutang</span><b class="${rem > 0 ? 'bcr-txt-warn' : 'bcr-txt-done'}">${esc(rp(rem))}</b></div>
-          <div class="bcr-info-item"><span>Cara Bayar</span><b>${esc(c.payment_label || '-')}</b></div>
-        </div>
-        ${payFormHtml}
-        <div>
-          <div style="font-weight:600;font-size:13px;margin-bottom:8px">Riwayat Jadwal (${scheds.length} bulan tercatat)</div>
-          <div class="table-scroll" style="max-height:280px;overflow-y:auto">
-            <table class="table">
-              <thead><tr><th>Bulan</th><th style="text-align:end">Tagihan</th><th style="text-align:end">Terbayar</th><th>Status</th><th>Catatan</th>${canEditPay ? '<th style="text-align:end">Aksi</th>' : ''}</tr></thead>
-              <tbody>${schedRows}</tbody>
-            </table>
-          </div>
-        </div>`
-      );
+      const years = [...new Set(scheds.map((s) => String(s.period_ym || '').slice(0, 4)).filter((y) => /^\d{4}$/.test(y)))].sort();
+      let defaultYear = 'all';
+      if (focusYm && /^\d{4}/.test(focusYm)) {
+        defaultYear = focusYm.slice(0, 4);
+      } else if (years.length > 0) {
+        const curY = String(state.rekapYear && state.rekapYear !== 'all' ? state.rekapYear : CURRENT_REKAP_YEAR);
+        defaultYear = years.includes(curY) ? curY : years[0];
+      }
+      schedModalState = { contract: c, scheds, year: defaultYear, focusYm };
+      renderRekapScheduleModal(Boolean(focusYm));
     } catch (e) {
       toast(e.message, true);
     }
   }
 
+  function setScheduleYear(year, focusTab = false) {
+    const form = document.getElementById('rekap-pay-form');
+    const keepOpen = Boolean(form && getComputedStyle(form).display !== 'none');
+    const draft = keepOpen
+      ? {
+          ym: document.getElementById('rp_ym')?.value || '',
+          amount: document.getElementById('rp_amount')?.value || '',
+          note: document.getElementById('rp_note')?.value || '',
+        }
+      : null;
+    schedModalState.year = year;
+    renderRekapScheduleModal(keepOpen, draft);
+    if (focusTab) {
+      document.querySelector(`.bcr-sched-year-btn[data-year="${CSS.escape(String(year))}"]`)?.focus();
+    }
+  }
+
+  function onScheduleYearKeydown(e) {
+    const keys = ['ArrowLeft', 'ArrowRight', 'Home', 'End'];
+    if (!keys.includes(e.key)) return;
+    const tabs = [...document.querySelectorAll('.bcr-sched-year-btn')];
+    if (tabs.length === 0) return;
+    const idx = tabs.indexOf(e.currentTarget);
+    if (idx < 0) return;
+    e.preventDefault();
+    let nextIdx = idx;
+    if (e.key === 'ArrowRight') nextIdx = (idx + 1) % tabs.length;
+    else if (e.key === 'ArrowLeft') nextIdx = (idx - 1 + tabs.length) % tabs.length;
+    else if (e.key === 'Home') nextIdx = 0;
+    else if (e.key === 'End') nextIdx = tabs.length - 1;
+    const nextYear = tabs[nextIdx].dataset.year || 'all';
+    setScheduleYear(nextYear, true);
+  }
+
+  function toggleScheduleForm(show) {
+    const form = document.getElementById('rekap-pay-form');
+    const trigger = document.getElementById('sched-add-btn');
+    if (form) form.style.display = show ? 'block' : 'none';
+    if (trigger) trigger.style.display = show ? 'none' : '';
+    if (show) document.getElementById('rp_amount')?.focus();
+  }
+
+  function toggleCustomKomisiForm(show) {
+    const form = document.getElementById('custom-komisi-form');
+    const trigger = document.getElementById('ck-add-btn');
+    if (form) form.style.display = show ? 'block' : 'none';
+    if (trigger) trigger.style.display = show ? 'none' : '';
+    if (show) document.getElementById('ck_name')?.focus();
+  }
+
+  function renderRekapScheduleModal(openFormInitially = false, draft = null) {
+    const c = schedModalState.contract;
+    const scheds = schedModalState.scheds || [];
+    if (!c) return;
+
+    const paidTotal = scheds.reduce((a, s) => a + Number(s.amount_paid || 0), 0);
+    const rem = Math.max(0, Number(c.price || 0) - paidTotal);
+    const years = [...new Set(scheds.map((s) => String(s.period_ym || '').slice(0, 4)).filter((y) => /^\d{4}$/.test(y)))].sort();
+    const activeYear = schedModalState.year || 'all';
+    const filtered = activeYear === 'all'
+      ? scheds
+      : scheds.filter((s) => String(s.period_ym || '').startsWith(activeYear + '-'));
+
+    const initialFocusYm = schedModalState.focusYm;
+    schedModalState.focusYm = '';
+    const defaultYm = draft?.ym || initialFocusYm || (filtered[filtered.length - 1]?.period_ym || `${activeYear !== 'all' ? activeYear : CURRENT_REKAP_YEAR}-01`);
+    const existing = scheds.find((s) => s.period_ym === defaultYm);
+    const defaultAmt = draft ? draft.amount : (existing ? (Number(existing.amount_paid || 0) > 0 ? Number(existing.amount_paid) : (Number(existing.amount_due || 0) > 0 ? Number(existing.amount_due) : '')) : '');
+    const defaultNote = draft ? draft.note : (existing?.note || '');
+    const canEditPay = Boolean(cfg.user.isAdmin);
+    const schedCols = canEditPay ? 6 : 5;
+
+    const yearTabsHtml = years.length > 1
+      ? `<div class="bcr-sched-years" role="tablist" aria-label="Filter tahun jadwal">
+          ${years.map((y) => {
+            const cnt = scheds.filter((s) => String(s.period_ym || '').startsWith(y + '-')).length;
+            const active = activeYear === y;
+            return `<button type="button" role="tab" aria-selected="${active ? 'true' : 'false'}" aria-controls="bcr-sched-panel" tabindex="${active ? '0' : '-1'}" data-year="${esc(y)}" class="bcr-sched-year-btn${active ? ' is-active' : ''}" onclick="BCR.setScheduleYear('${esc(y)}')" onkeydown="BCR.onScheduleYearKeydown(event)">${esc(y)} (${cnt})</button>`;
+          }).join('')}
+          <button type="button" role="tab" aria-selected="${activeYear === 'all' ? 'true' : 'false'}" aria-controls="bcr-sched-panel" tabindex="${activeYear === 'all' ? '0' : '-1'}" data-year="all" class="bcr-sched-year-btn${activeYear === 'all' ? ' is-active' : ''}" onclick="BCR.setScheduleYear('all')" onkeydown="BCR.onScheduleYearKeydown(event)">Semua (${scheds.length})</button>
+        </div>`
+      : '';
+
+    const schedRows =
+      filtered.length === 0
+        ? `<tr><td colspan="${schedCols}" class="bcr-empty">Belum ada jadwal pembayaran untuk filter ini.</td></tr>`
+        : filtered
+            .map((s) => {
+              const isPaid = Number(s.amount_paid || 0) > 0;
+              const fillAmt = isPaid ? Number(s.amount_paid || 0) : Number(s.amount_due || 0);
+              const badgeCls = isPaid ? 'success' : 'warning';
+              const badgeLbl = s.status || (isPaid ? 'Lunas' : 'Belum Bayar');
+              return `
+              <tr${canEditPay ? ` class="bcr-clickable-row" data-ym="${esc(s.period_ym)}" data-amount="${fillAmt}" data-note="${esc(s.note || '')}" onclick="BCR.fillScheduleEdit(this.dataset.ym, Number(this.dataset.amount), this.dataset.note)"` : ''}>
+                <td><span class="bcr-mono">${esc(s.period_ym)}</span></td>
+                <td style="text-align:end;color:var(--t-muted)">${Number(s.amount_due || 0) > 0 ? esc(rp(s.amount_due)) : '-'}</td>
+                <td style="text-align:end">${isPaid ? esc(rp(s.amount_paid)) : '-'}</td>
+                <td><span class="badge ${badgeCls} dot">${esc(badgeLbl)}</span></td>
+                <td style="font-size:12px;color:var(--t-muted)">${esc(s.note || '-')}</td>
+                ${canEditPay ? `<td style="text-align:end"><button type="button" class="btn btn--ghost btn--sm" data-ym="${esc(s.period_ym)}" data-amount="${fillAmt}" data-note="${esc(s.note || '')}" onclick="event.stopPropagation();BCR.fillScheduleEdit(this.dataset.ym, Number(this.dataset.amount), this.dataset.note)">${isPaid ? 'Edit' : 'Catat'}</button></td>` : ''}
+              </tr>`;
+            })
+            .join('');
+
+    const schedCards =
+      filtered.length === 0
+        ? `<div class="bcr-empty">Belum ada jadwal pembayaran untuk filter ini.</div>`
+        : filtered
+            .map((s) => {
+              const isPaid = Number(s.amount_paid || 0) > 0;
+              const fillAmt = isPaid ? Number(s.amount_paid || 0) : Number(s.amount_due || 0);
+              const badgeCls = isPaid ? 'success' : 'warning';
+              const badgeLbl = s.status || (isPaid ? 'Lunas' : 'Belum Bayar');
+              return `
+              <div class="bcr-sched-card">
+                <div class="bcr-sched-card-top">
+                  <span class="bcr-mono">${esc(s.period_ym)}</span>
+                  <span class="badge ${badgeCls} dot">${esc(badgeLbl)}</span>
+                </div>
+                <div class="bcr-sched-card-grid">
+                  <div>
+                    <span class="bcr-sched-card-lbl">Tagihan</span>
+                    <span class="bcr-sched-card-val">${Number(s.amount_due || 0) > 0 ? esc(rp(s.amount_due)) : '-'}</span>
+                  </div>
+                  <div>
+                    <span class="bcr-sched-card-lbl">Terbayar</span>
+                    <span class="bcr-sched-card-val ${isPaid ? 'bcr-txt-ok' : ''}">${isPaid ? esc(rp(s.amount_paid)) : '-'}</span>
+                  </div>
+                </div>
+                ${s.note ? `<div class="bcr-sched-card-note">${esc(s.note)}</div>` : ''}
+                ${canEditPay ? `<button type="button" class="btn btn--ghost btn--sm" data-ym="${esc(s.period_ym)}" data-amount="${fillAmt}" data-note="${esc(s.note || '')}" onclick="BCR.fillScheduleEdit(this.dataset.ym, Number(this.dataset.amount), this.dataset.note)">${isPaid ? 'Edit Pembayaran' : 'Catat Pembayaran'}</button>` : ''}
+              </div>`;
+            })
+            .join('');
+
+    const payFormHtml = canEditPay
+      ? `
+      <form id="rekap-pay-form" onsubmit="BCR.submitRekapPayment(event, ${c.id})" style="display:${openFormInitially ? 'block' : 'none'};padding:14px;border:1px solid var(--border);border-radius:10px;background:var(--bg-hover)">
+        <div style="font-weight:600;font-size:13px;margin-bottom:4px">Catat / Ubah Pembayaran Bulan</div>
+        <div class="bcr-req-note">* Wajib diisi</div>
+        <div class="form-grid" style="grid-template-columns:1fr 1fr">
+          <div class="field">
+            <label class="field-label" for="rp_ym">Bulan<span class="bcr-req" aria-hidden="true">*</span></label>
+            <input id="rp_ym" name="ym" class="input" type="month" value="${esc(defaultYm)}" required />
+          </div>
+          <div class="field">
+            <label class="field-label" for="rp_amount">Nominal (Rp)<span class="bcr-req" aria-hidden="true">*</span></label>
+            <input id="rp_amount" name="amount" class="input" type="number" min="0" value="${esc(defaultAmt)}" placeholder="0 untuk hapus" required />
+          </div>
+          <div class="field span-2">
+            <label class="field-label" for="rp_note">Catatan (opsional)</label>
+            <input id="rp_note" name="note" class="input" value="${esc(defaultNote)}" placeholder="No. transfer / keterangan" />
+          </div>
+        </div>
+        <div class="form-actions" style="margin-top:12px">
+          <button type="button" class="btn btn--ghost" onclick="BCR.toggleScheduleForm(false)">Batal</button>
+          <button type="submit" class="btn btn--primary">Simpan Pembayaran</button>
+        </div>
+      </form>`
+      : '';
+
+    openModal(
+      `Jadwal Pembayaran: ${c.unit_code}`,
+      `
+      <div class="bcr-info-grid bcr-sched-summary">
+        <div class="bcr-info-item"><span>Blok / Unit</span><b>${esc(c.unit_code)}</b></div>
+        <div class="bcr-info-item"><span>Pembeli</span><b>${esc(c.buyer_name)}</b></div>
+        <div class="bcr-info-item"><span>Nilai Jual</span><b>${esc(rp(c.price))}</b></div>
+        <div class="bcr-info-item"><span>Total Terbayar</span><b class="bcr-txt-ok">${esc(rp(paidTotal))}</b></div>
+        <div class="bcr-info-item"><span>Sisa Piutang</span><b class="${rem > 0 ? 'bcr-txt-warn' : 'bcr-txt-done'}">${esc(rp(rem))}</b></div>
+        <div class="bcr-info-item"><span>Cara Bayar</span><b>${esc(c.payment_label || '-')}</b></div>
+      </div>
+      ${payFormHtml}
+      <div>
+        <div class="bcr-sched-head">
+          <span class="bcr-sched-title">Riwayat Jadwal (${filtered.length} dari ${scheds.length} bulan)</span>
+          ${canEditPay ? `<button type="button" class="btn btn--primary btn--sm" id="sched-add-btn" style="${openFormInitially ? 'display:none' : ''}" onclick="BCR.toggleScheduleForm(true)">Catat Pembayaran</button>` : ''}
+        </div>
+        ${yearTabsHtml}
+        <div id="bcr-sched-panel" role="tabpanel">
+          <div class="bcr-sched-table-wrap table-scroll" style="max-height:320px;overflow-y:auto">
+            <table class="table">
+              <thead><tr><th>Bulan</th><th style="text-align:end">Tagihan</th><th style="text-align:end">Terbayar</th><th>Status</th><th>Catatan</th>${canEditPay ? '<th style="text-align:end">Aksi</th>' : ''}</tr></thead>
+              <tbody>${schedRows}</tbody>
+            </table>
+          </div>
+          <div class="bcr-sched-cards">${schedCards}</div>
+        </div>
+      </div>`
+    );
+  }
+
   function fillScheduleEdit(ym, amount, note) {
+    toggleScheduleForm(true);
     const yEl = document.getElementById('rp_ym');
     const aEl = document.getElementById('rp_amount');
     const nEl = document.getElementById('rp_note');
     if (yEl) yEl.value = ym;
-    if (aEl) aEl.value = amount;
+    if (aEl) aEl.value = Number(amount || 0) > 0 ? amount : '';
     if (nEl) nEl.value = note;
+    const form = document.getElementById('rekap-pay-form');
+    form?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     aEl?.focus();
   }
 
@@ -3598,7 +3817,7 @@
         <tr>
           <td style="white-space:nowrap"><span class="bcr-mono">${esc(e.time)}</span></td>
           <td>${logLevelBadge(e.level)}</td>
-          <td><strong>${esc(e.category)}</strong><div style="font-size:11.5px;color:var(--t-muted)">${esc(e.action)}</div></td>
+          <td>${esc(e.category)}<div style="font-size:11.5px;color:var(--t-muted)">${esc(e.action)}</div></td>
           <td style="white-space:nowrap">${esc(e.actor)}${e.ip ? `<div style="font-size:11px;color:var(--t-muted)">${esc(e.ip)}</div>` : ''}</td>
           <td style="white-space:pre-wrap;max-width:520px;font-size:12.5px;line-height:1.45">${esc(e.message)}</td>
         </tr>`
@@ -3678,6 +3897,8 @@
     if (!tbody || !tfoot) return;
 
     const q = (document.getElementById('komisi-search')?.value || '').trim().toLowerCase();
+    const isFiltered = q !== '' || state.komisiStatus !== 'all';
+    toggleResetBtn('komisi-reset-btn', isFiltered);
     const list = (state.komisiRows || []).filter((r) => {
       if (state.komisiStatus !== 'all' && r.status !== state.komisiStatus) return false;
       if (q) {
@@ -3692,7 +3913,7 @@
     renderPagination('komisi-pagination', pg, 'setKomisiPage');
 
     if (pg.rows.length === 0) {
-      tbody.innerHTML = `<tr><td colspan="7" class="bcr-empty">Belum ada data komisi yang sesuai dengan filter.</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="7" class="bcr-empty">${isFiltered ? 'Tidak ada data komisi yang sesuai dengan filter. Klik Reset untuk menampilkan semua data.' : 'Belum ada data komisi.'}</td></tr>`;
       tfoot.innerHTML = '';
       return;
     }
@@ -3721,7 +3942,7 @@
             <td>${esc(r.payment_method || '-')}</td>
             <td class="cell-price" style="text-align:end">${esc(rp(r.price))}</td>
             <td class="cell-price ${komCls}" style="text-align:end">${esc(rp(r.komisi))}${itemHint ? `<div style="font-weight:400;font-size:11px;color:var(--t-muted)">${esc(itemHint)}</div>` : ''}<div style="font-weight:400;font-size:11.5px;color:var(--t-muted)">${esc(komSub)}</div></td>
-            <td>${statusBadge(r.status, r.stage_short)}</td>
+            <td>${statusBadge(r.status, r.stage_short, Boolean(r.is_expired_revisi))}</td>
           </tr>`;
       })
       .join('');
@@ -3814,6 +4035,8 @@
     if (!tbody || !tfoot) return;
 
     const q = (document.getElementById('fin-komisi-search')?.value || '').trim().toLowerCase();
+    const isFiltered = q !== '' || state.finKomisiStatus !== 'all';
+    toggleResetBtn('fin-komisi-reset-btn', isFiltered);
     const list = (state.finKomisiRows || []).filter((r) => {
       const isPaid = Number(r.commission_paid || 0) === 1;
       if (state.finKomisiStatus === 'paid' && !isPaid) return false;
@@ -3830,7 +4053,7 @@
     renderPagination('fin-komisi-pagination', pg, 'setFinKomisiPage');
 
     if (pg.rows.length === 0) {
-      tbody.innerHTML = `<tr><td colspan="8" class="bcr-empty">Belum ada data komisi yang sesuai dengan filter.</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="8" class="bcr-empty">${isFiltered ? 'Tidak ada data komisi yang sesuai dengan filter. Klik Reset untuk menampilkan semua data.' : 'Belum ada data komisi.'}</td></tr>`;
       tfoot.innerHTML = '';
       return;
     }
@@ -3853,7 +4076,7 @@
         return `
           <tr>
             <td class="cell-name">${esc(r.submission_code)}<div class="bcr-field-hint">${esc(fmtDate(r.decided_at || r.submitted_at))}</div></td>
-            <td><strong>${esc(r.sales_name)}</strong></td>
+            <td>${esc(r.sales_name)}</td>
             <td><span class="bcr-mono">${esc(r.unit_code)}</span><div class="bcr-field-hint">${esc(r.buyer_name)}</div></td>
             <td>${esc(r.payment_method || '-')}</td>
             <td class="cell-price" style="text-align:end">${esc(rp(r.price))}</td>
@@ -3879,7 +4102,7 @@
     const r = (state.finKomisiRows || []).find((x) => Number(x.id) === Number(id));
     if (!r) return;
     const itemsHtml = (r.komisi_items || []).length > 0
-      ? `<div style="margin-bottom:12px"><div style="font-weight:600;font-size:12.5px;margin-bottom:6px">Rincian Komisi SOP</div><table class="table" style="font-size:12px"><tbody>${(r.komisi_items || []).map((it) => `<tr><td>${esc(it.name)} (${esc(it.recipient_role || 'Sales')})</td><td style="text-align:end;font-weight:600">${esc(rp(it.amount))}</td></tr>`).join('')}</tbody></table></div>`
+      ? `<div style="margin-bottom:12px"><div style="font-weight:600;font-size:12.5px;margin-bottom:6px">Rincian Komisi SOP</div><table class="table" style="font-size:12px"><tbody>${(r.komisi_items || []).map((it) => `<tr><td>${esc(it.name)} (${esc(it.recipient_role || 'Sales')})</td><td style="text-align:end">${esc(rp(it.amount))}</td></tr>`).join('')}</tbody></table></div>`
       : '';
     openModal(
       `Cairkan Komisi ${r.submission_code}`,
@@ -3962,6 +4185,7 @@
     printSubmission,
     printSubmissionsList,
     toggleRevisiForm,
+    toggleResubmitForm,
     syncRevisiPrice,
     syncResubmitPrice,
     submitDecision,
@@ -3997,6 +4221,10 @@
     printRekap,
     setRekapPage,
     openRekapSchedule,
+    setScheduleYear,
+    onScheduleYearKeydown,
+    toggleScheduleForm,
+    toggleCustomKomisiForm,
     fillScheduleEdit,
     submitRekapPayment,
     loadLogs,

@@ -33,7 +33,7 @@
           <option value="Direksi">Direksi</option>
           <option value="Finance">Finance</option>
         </select>
-        <button type="button" class="btn btn--ghost" onclick="BCR.resetUserFilter()">Reset</button>
+        <button type="button" id="user-reset-btn" class="btn btn--ghost" onclick="BCR.resetUserFilter()" hidden>Reset</button>
       </div>
     </div>
 

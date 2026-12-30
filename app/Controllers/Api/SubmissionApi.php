@@ -28,6 +28,8 @@ class SubmissionApi extends BaseApiController
             return $denied;
         }
 
+        self::expireOverdueSubmissions();
+
         $role    = $this->currentRole();
         $userId  = $this->currentUser()['id'];
         $myStage = Workflow::stageForRole($role);
@@ -58,6 +60,7 @@ class SubmissionApi extends BaseApiController
             $s['can_decide']   = $myStage !== null && $isActiveStatus && (int) $s['current_stage'] === $myStage;
             $s['can_revisi']   = $s['can_decide'] && $myStage === Workflow::FINAL_STAGE;
             $s['can_resubmit'] = $this->isSales() && (int) $s['sales_user_id'] === $userId && $s['status'] === 'Revisi' && (int) $s['current_stage'] === 0;
+            self::attachTimeoutMeta($s);
         }
         unset($s);
 
@@ -81,6 +84,8 @@ class SubmissionApi extends BaseApiController
             return $denied;
         }
 
+        self::expireOverdueSubmissions();
+
         $sub = (new SubmissionModel())->find($id);
         if (! $sub) {
             return $this->jsonError('Data pengajuan tidak ditemukan.', 404);
@@ -101,6 +106,7 @@ class SubmissionApi extends BaseApiController
         $sub['can_decide']   = $myStage !== null && $isActiveStatus && (int) $sub['current_stage'] === $myStage;
         $sub['can_revisi']   = $sub['can_decide'] && $myStage === Workflow::FINAL_STAGE;
         $sub['can_resubmit'] = $this->isSales() && (int) $sub['sales_user_id'] === $this->currentUser()['id'] && $sub['status'] === 'Revisi' && (int) $sub['current_stage'] === 0;
+        self::attachTimeoutMeta($sub);
 
         return $this->jsonOk(['submission' => $sub]);
     }
@@ -126,6 +132,8 @@ class SubmissionApi extends BaseApiController
         if ($unitId <= 0 || $buyerName === '' || $buyerPhone === '') {
             return $this->jsonError('Unit rumah, nama pembeli, dan nomor HP pembeli wajib diisi.');
         }
+
+        self::expireOverdueSubmissions();
 
         $unitModel = new UnitModel();
         $user      = $this->currentUser();
@@ -161,12 +169,14 @@ class SubmissionApi extends BaseApiController
 
             return $this->jsonError('Unit ' . $unit['code'] . ' sedang tidak tersedia (status: ' . $unit['status'] . ').');
         }
-        $activeUnitSub = $db->table('submissions')
+        $activeUnitSubBuilder = $db->table('submissions')
             ->select('submission_code')
             ->where('unit_id', $unitId)
-            ->whereIn('status', ['Pending', 'Revisi'])
-            ->get()
-            ->getRowArray();
+            ->whereIn('status', ['Pending', 'Revisi']);
+        if ($db->fieldExists('expired_at', 'submissions')) {
+            $activeUnitSubBuilder->where('expired_at IS NULL', null, false);
+        }
+        $activeUnitSub = $activeUnitSubBuilder->get()->getRowArray();
         if ($activeUnitSub) {
             $db->transRollback();
 
@@ -225,9 +235,11 @@ class SubmissionApi extends BaseApiController
             'price'           => $price,
             'booking_fee'     => $bookingFee,
             'sales_note'      => $salesNote !== '' ? $salesNote : null,
-            'current_stage'   => 1, // Tahap 1: SM
-            'status'          => 'Pending',
-            'submitted_at'    => $now,
+            'current_stage'    => 1, // Tahap 1: SM
+            'status'           => 'Pending',
+            'submitted_at'     => $now,
+            'stage_entered_at' => $now,
+            'expired_at'       => null,
         ], true);
 
         (new SubmissionApprovalModel())->insert([
@@ -258,6 +270,7 @@ class SubmissionApi extends BaseApiController
         $fresh['stage_short'] = Workflow::stageShort(1);
         $fresh['can_decide']  = false;
         $fresh['can_revisi']  = false;
+        self::attachTimeoutMeta($fresh);
 
         ActivityLogger::log('SUBMISSION', 'Pengajuan Baru', "Pengajuan {$code} untuk unit {$unit['code']} pembeli {$buyerName} (nilai: Rp " . number_format($price, 0, ',', '.') . ').', 'INFO');
 
@@ -294,6 +307,8 @@ class SubmissionApi extends BaseApiController
         if ($decision === 'revisi' && $note === '') {
             return $this->jsonError('Catatan revisi wajib diisi oleh Direksi.');
         }
+
+        self::expireOverdueSubmissions();
 
         $subModel   = new SubmissionModel();
         $unitModel  = new UnitModel();
@@ -378,8 +393,10 @@ class SubmissionApi extends BaseApiController
             }
 
             $updates = [
-                'status'        => 'Revisi',
-                'current_stage' => 0, // Return to Sales with Direksi's revision notes
+                'status'           => 'Revisi',
+                'current_stage'    => 0, // Return to Sales with Direksi's revision notes
+                'stage_entered_at' => $now,
+                'expired_at'       => null,
             ];
             $changes = [];
 
@@ -482,8 +499,9 @@ class SubmissionApi extends BaseApiController
             } elseif ($currentStage < Workflow::FINAL_STAGE) {
                 $nextStage = $currentStage + 1;
                 $subModel->update($id, [
-                    'current_stage' => $nextStage,
-                    'status'        => 'Pending',
+                    'current_stage'    => $nextStage,
+                    'status'           => 'Pending',
+                    'stage_entered_at' => $now,
                 ]);
                 $nextLabel = Workflow::stageLabel($nextStage);
                 $msg       = 'Pengajuan ' . $sub['submission_code'] . ' disetujui oleh ' . $stageLabel . ' dan diteruskan ke ' . $nextLabel . '.';
@@ -620,6 +638,7 @@ class SubmissionApi extends BaseApiController
         $fresh['can_decide']   = $isActiveAfter && (int) $fresh['current_stage'] === $myStage;
         $fresh['can_revisi']   = $fresh['can_decide'] && $myStage === Workflow::FINAL_STAGE;
         $fresh['can_resubmit'] = false;
+        self::attachTimeoutMeta($fresh);
 
         $logAction = match ($decision) {
             'reject' => 'Tolak Pengajuan',
@@ -643,6 +662,8 @@ class SubmissionApi extends BaseApiController
         if ($denied = $this->requireRoles([Workflow::ROLE_SALES], 'Hanya role Sales yang dapat mengirim ulang revisi pengajuan.')) {
             return $denied;
         }
+
+        self::expireOverdueSubmissions();
 
         $subModel = new SubmissionModel();
         $user     = $this->currentUser();
@@ -696,6 +717,36 @@ class SubmissionApi extends BaseApiController
 
         // Enforce authoritative pricelist price (never trust arbitrary client price or unavailable scheme)
         $unit  = $db->query('SELECT * FROM `units` WHERE `id` = ? FOR UPDATE', [(int) $sub['unit_id']])->getRowArray();
+        if (! $unit) {
+            $db->transRollback();
+
+            return $this->jsonError('Unit rumah terkait pengajuan tidak ditemukan.', 404);
+        }
+
+        $wasExpired = ! empty($sub['expired_at']);
+        if ($wasExpired) {
+            $uStatus = strtolower(trim((string) ($unit['status'] ?? '')));
+            $uOpen   = ! isset($unit['is_open']) || (int) $unit['is_open'] === 1;
+            if (! $uOpen || $uStatus !== 'tersedia') {
+                $db->transRollback();
+
+                return $this->jsonError('Unit ' . $unit['code'] . ' sudah tidak tersedia (status: ' . ($unit['status'] ?? '-') . ') karena pengajuan sebelumnya kadaluarsa. Silakan buat pengajuan pada unit lain.', 422);
+            }
+            $otherSubBuilder = $db->table('submissions')
+                ->select('submission_code')
+                ->where('unit_id', (int) $unit['id'])
+                ->where('id !=', $id)
+                ->whereIn('status', ['Pending', 'Revisi']);
+            if ($db->fieldExists('expired_at', 'submissions')) {
+                $otherSubBuilder->where('expired_at IS NULL', null, false);
+            }
+            if ($otherSub = $otherSubBuilder->get()->getRowArray()) {
+                $db->transRollback();
+
+                return $this->jsonError('Unit ' . $unit['code'] . ' sedang diajukan oleh pengajuan lain (' . $otherSub['submission_code'] . ').', 422);
+            }
+        }
+
         $price = 0;
         if ($unit && ! empty($unit['prices_json'])) {
             $priceMap = json_decode((string) $unit['prices_json'], true);
@@ -737,17 +788,28 @@ class SubmissionApi extends BaseApiController
         $now = date('Y-m-d H:i:s');
 
         $subModel->update($id, [
-            'buyer_name'     => $buyerName,
-            'buyer_phone'    => $buyerPhone,
-            'payment_method' => $finalPm,
-            'periode_label'  => $periodeLabel !== '' ? $periodeLabel : (string) $sub['periode_label'],
-            'due_date_note'  => $dueDateNote !== '' ? $dueDateNote : null,
-            'price'          => $price,
-            'booking_fee'    => $bookingFee,
-            'sales_note'     => $salesNote !== '' ? $salesNote : ($sub['sales_note'] ?? null),
-            'current_stage'  => 1, // Restart approval chain from SM
-            'status'         => 'Pending',
+            'buyer_name'       => $buyerName,
+            'buyer_phone'      => $buyerPhone,
+            'payment_method'   => $finalPm,
+            'periode_label'    => $periodeLabel !== '' ? $periodeLabel : (string) $sub['periode_label'],
+            'due_date_note'    => $dueDateNote !== '' ? $dueDateNote : null,
+            'price'            => $price,
+            'booking_fee'      => $bookingFee,
+            'sales_note'       => $salesNote !== '' ? $salesNote : ($sub['sales_note'] ?? null),
+            'current_stage'    => 1, // Restart approval chain from SM
+            'status'           => 'Pending',
+            'stage_entered_at' => $now,
+            'expired_at'       => null,
         ]);
+
+        // Re-lock unit to Menunggu Approval when resubmitting an expired submission
+        if ($wasExpired) {
+            (new UnitModel())->update((int) $unit['id'], ['status' => 'Menunggu Approval']);
+        }
+
+        $resubmitNote = $wasExpired
+            ? ($salesNote !== '' ? 'Pengajuan ulang setelah kadaluarsa 3 hari: ' . $salesNote : 'Pengajuan dikirim ulang oleh Sales setelah batas waktu approval 3 hari.')
+            : ($salesNote !== '' ? 'Kirim ulang setelah revisi: ' . $salesNote : 'Pengajuan dikirim ulang oleh Sales setelah revisi Direksi.');
 
         (new SubmissionApprovalModel())->insert([
             'submission_id' => $id,
@@ -757,7 +819,7 @@ class SubmissionApi extends BaseApiController
             'actor_user_id' => $user['id'],
             'actor_name'    => $user['name'],
             'actor_role'    => $user['role'],
-            'note'          => $salesNote !== '' ? 'Kirim ulang setelah revisi: ' . $salesNote : 'Pengajuan dikirim ulang oleh Sales setelah revisi Direksi.',
+            'note'          => $resubmitNote,
             'decided_at'    => $now,
         ]);
 
@@ -775,11 +837,20 @@ class SubmissionApi extends BaseApiController
         $fresh['can_decide']   = false;
         $fresh['can_revisi']   = false;
         $fresh['can_resubmit'] = false;
+        self::attachTimeoutMeta($fresh);
 
-        ActivityLogger::log('SUBMISSION', 'Kirim Ulang Revisi', "Pengajuan {$sub['submission_code']} dikirim ulang oleh Sales ke SM setelah revisi Direksi.", 'INFO');
+        $actionLabel = $wasExpired ? 'Pengajuan Ulang Kadaluarsa' : 'Kirim Ulang Revisi';
+        $logText     = $wasExpired
+            ? "Pengajuan {$sub['submission_code']} dikirim ulang oleh Sales ke SM setelah kadaluarsa batas waktu 3 hari."
+            : "Pengajuan {$sub['submission_code']} dikirim ulang oleh Sales ke SM setelah revisi Direksi.";
+        $respMsg = $wasExpired
+            ? 'Pengajuan ulang ' . $sub['submission_code'] . ' berhasil dikirim ke Sales Manager (SM).'
+            : 'Revisi pengajuan ' . $sub['submission_code'] . ' berhasil dikirim ulang ke Sales Manager (SM).';
+
+        ActivityLogger::log('SUBMISSION', $actionLabel, $logText, 'INFO');
 
         return $this->jsonOk([
-            'message'    => 'Revisi pengajuan ' . $sub['submission_code'] . ' berhasil dikirim ulang ke Sales Manager (SM).',
+            'message'    => $respMsg,
             'submission' => $fresh,
         ]);
     }
@@ -1019,6 +1090,8 @@ class SubmissionApi extends BaseApiController
             return $denied;
         }
 
+        self::expireOverdueSubmissions();
+
         $userId = $this->currentUser()['id'];
         $rows   = (new SubmissionModel())
             ->where('sales_user_id', $userId)
@@ -1027,6 +1100,15 @@ class SubmissionApi extends BaseApiController
 
         $activeRules   = $this->activeCommissionRules();
         $ratePct       = $this->commissionRatePct();
+        $ids           = array_map(static fn (array $s): int => (int) $s['id'], $rows);
+        $apprs         = $ids === [] ? [] : (new SubmissionApprovalModel())
+            ->whereIn('submission_id', $ids)
+            ->orderBy('id', 'ASC')
+            ->findAll();
+        $bySub         = [];
+        foreach ($apprs as $a) {
+            $bySub[(int) $a['submission_id']][] = $a;
+        }
         $totalDicair   = 0;
         $totalCair     = 0;
         $totalEstimasi = 0;
@@ -1040,12 +1122,14 @@ class SubmissionApi extends BaseApiController
             $komisi     = $bd['sales_amount'];
             $status     = (string) ($s['status'] ?? 'Pending');
             $isPaid     = (int) ($s['commission_paid'] ?? 0) === 1;
+            $s['approvals']           = $bySub[(int) $s['id']] ?? [];
             $s['komisi']              = $komisi;
             $s['komisi_items']        = $salesItems;
             $s['commission_rate_pct'] = $bd['sales_rate_pct'];
             $s['commission_paid']     = $isPaid ? 1 : 0;
             $s['stage_short']         = Workflow::stageShort((int) ($s['current_stage'] ?? 1));
             $s['stage_label']         = Workflow::stageLabel((int) ($s['current_stage'] ?? 1));
+            self::attachTimeoutMeta($s);
 
             if ($status === 'Approved') {
                 $totalUnitOk++;
@@ -1055,7 +1139,7 @@ class SubmissionApi extends BaseApiController
                 } else {
                     $totalCair += $komisi;
                 }
-            } elseif (in_array($status, ['Pending', 'Revisi'], true)) {
+            } elseif (in_array($status, ['Pending', 'Revisi'], true) && empty($s['is_expired_revisi'])) {
                 $totalEstimasi += $komisi;
             }
         }
@@ -1218,6 +1302,8 @@ class SubmissionApi extends BaseApiController
 
     public function getPaymentSchemes(): ResponseInterface
     {
+        self::expireOverdueSubmissions();
+
         $rows = (new PaymentSchemeModel())
             ->where('is_active', 1)
             ->orderBy('sort_order', 'ASC')
@@ -1819,7 +1905,159 @@ class SubmissionApi extends BaseApiController
     }
 
     /**
-     * Counts units currently occupying each payment scheme quota (Pending, Revisi, Approved submissions + unlinked contracts).
+     * Automatically returns Pending submissions that waited >= 72 hours (3 days) without approval
+     * back to Sales for resubmission, records the stopped stage, and restores the unit to Tersedia.
+     */
+    public static function expireOverdueSubmissions(): int
+    {
+        $expiredCount = 0;
+        try {
+            $db = Database::connect();
+            if (! $db->tableExists('submissions') || ! $db->tableExists('units')) {
+                return 0;
+            }
+            $hasStageCol   = $db->fieldExists('stage_entered_at', 'submissions');
+            $hasExpiredCol = $db->fieldExists('expired_at', 'submissions');
+            $cutoffTs      = time() - (Workflow::APPROVAL_TIMEOUT_HOURS * 3600);
+            $cutoff        = date('Y-m-d H:i:s', $cutoffTs);
+
+            $baseSql = $hasStageCol
+                ? "SELECT `id` FROM `submissions` WHERE `status` = 'Pending' AND `current_stage` BETWEEN 1 AND ? AND COALESCE(`stage_entered_at`, `submitted_at`, `created_at`) <= ?"
+                : "SELECT `id` FROM `submissions` WHERE `status` = 'Pending' AND `current_stage` BETWEEN 1 AND ? AND COALESCE(`submitted_at`, `created_at`) <= ?";
+            $candidates = $db->query($baseSql, [Workflow::FINAL_STAGE, $cutoff])->getResultArray();
+            if ($candidates === []) {
+                return 0;
+            }
+
+            $now = date('Y-m-d H:i:s');
+            foreach ($candidates as $cand) {
+                $sid = (int) ($cand['id'] ?? 0);
+                if ($sid <= 0) {
+                    continue;
+                }
+                $db->transBegin();
+                $sub = $db->query('SELECT * FROM `submissions` WHERE `id` = ? FOR UPDATE', [$sid])->getRowArray();
+                if (! $sub || ($sub['status'] ?? '') !== 'Pending') {
+                    $db->transRollback();
+                    continue;
+                }
+                $stageNo = (int) ($sub['current_stage'] ?? 0);
+                if ($stageNo < 1 || $stageNo > Workflow::FINAL_STAGE) {
+                    $db->transRollback();
+                    continue;
+                }
+                $enteredAt = (string) (($hasStageCol ? ($sub['stage_entered_at'] ?? '') : '') ?: ($sub['submitted_at'] ?? ($sub['created_at'] ?? '')));
+                $enteredTs = $enteredAt !== '' ? strtotime($enteredAt) : false;
+                if ($enteredTs === false || $enteredTs > $cutoffTs) {
+                    $db->transRollback();
+                    continue;
+                }
+
+                $unitId = (int) ($sub['unit_id'] ?? 0);
+                $unit   = $unitId > 0 ? $db->query('SELECT * FROM `units` WHERE `id` = ? FOR UPDATE', [$unitId])->getRowArray() : null;
+
+                $stageLabel = Workflow::stageLabel($stageNo);
+                $subUpdate  = [
+                    'status'        => 'Revisi',
+                    'current_stage' => 0,
+                    'updated_at'    => $now,
+                ];
+                if ($hasStageCol) {
+                    $subUpdate['stage_entered_at'] = $now;
+                }
+                if ($hasExpiredCol) {
+                    $subUpdate['expired_at'] = $now;
+                }
+                $db->table('submissions')->where('id', $sid)->update($subUpdate);
+
+                if ($db->tableExists('submission_approvals')) {
+                    $db->table('submission_approvals')->insert([
+                        'submission_id' => $sid,
+                        'stage_no'      => $stageNo,
+                        'stage_label'   => $stageLabel,
+                        'decision'      => 'Expired',
+                        'actor_user_id' => null,
+                        'actor_name'    => 'Sistem (Otomatis)',
+                        'actor_role'    => 'System',
+                        'note'          => "Melewati batas waktu 3 hari (72 jam) tanpa approval di tahap {$stageLabel}. Pengajuan dikembalikan ke Sales untuk pengajuan ulang dan unit kembali Tersedia.",
+                        'decided_at'    => $now,
+                    ]);
+                }
+
+                $restoredStatus = '';
+                if ($unit && strtolower(trim((string) ($unit['status'] ?? ''))) === 'menunggu approval') {
+                    $restoredStatus = (isset($unit['is_open']) && (int) $unit['is_open'] === 0) ? 'Belum Dibuka' : 'Tersedia';
+                    $db->table('units')->where('id', $unitId)->update([
+                        'status'     => $restoredStatus,
+                        'updated_at' => $now,
+                    ]);
+                }
+
+                if ($db->transStatus() === false) {
+                    $db->transRollback();
+                    continue;
+                }
+                $db->transCommit();
+                $expiredCount++;
+
+                ActivityLogger::log(
+                    'SUBMISSION',
+                    'Kadaluarsa Approval',
+                    "Pengajuan {$sub['submission_code']} (unit {$sub['unit_code']}) melewati batas waktu 3 hari di tahap {$stageLabel}. Dikembalikan ke Sales untuk pengajuan ulang" . ($restoredStatus !== '' ? " dan status unit kembali {$restoredStatus}." : '.'),
+                    'WARNING'
+                );
+            }
+        } catch (\Throwable $e) {
+            log_message('warning', 'expireOverdueSubmissions skipped: {msg}', ['msg' => $e->getMessage()]);
+        }
+
+        return $expiredCount;
+    }
+
+    /**
+     * Attaches timeout metadata (deadline timestamp + expired stage info) for UI clarity.
+     */
+    public static function attachTimeoutMeta(array &$sub): void
+    {
+        $status     = (string) ($sub['status'] ?? '');
+        $stageNo    = (int) ($sub['current_stage'] ?? 0);
+        $enteredAt  = (string) (($sub['stage_entered_at'] ?? '') ?: ($sub['submitted_at'] ?? ($sub['created_at'] ?? '')));
+        $deadlineAt = null;
+        if ($status === 'Pending' && $stageNo >= 1 && $stageNo <= Workflow::FINAL_STAGE && $enteredAt !== '') {
+            $ts = strtotime($enteredAt);
+            if ($ts !== false) {
+                $deadlineAt = date('Y-m-d H:i:s', $ts + (Workflow::APPROVAL_TIMEOUT_HOURS * 3600));
+            }
+        }
+        $sub['approval_deadline_at'] = $deadlineAt;
+
+        $expiredAt = ! empty($sub['expired_at']) ? (string) $sub['expired_at'] : null;
+        $lastExp   = null;
+        $lastRev   = null;
+        if (! empty($sub['approvals']) && is_array($sub['approvals'])) {
+            for ($i = count($sub['approvals']) - 1; $i >= 0; $i--) {
+                $dec = strtolower((string) ($sub['approvals'][$i]['decision'] ?? ''));
+                if ($lastExp === null && $dec === 'expired') {
+                    $lastExp = $sub['approvals'][$i];
+                }
+                if ($lastRev === null && $dec === 'revisi') {
+                    $lastRev = $sub['approvals'][$i];
+                }
+                if ($lastExp !== null && $lastRev !== null) {
+                    break;
+                }
+            }
+        }
+        $hasExpiredKey   = array_key_exists('expired_at', $sub);
+        $fallbackExpired = ! $hasExpiredKey && $lastExp !== null && ($lastRev === null || (int) ($lastExp['id'] ?? 0) >= (int) ($lastRev['id'] ?? 0));
+        $isExpiredRevisi            = $status === 'Revisi' && $stageNo === 0 && ($expiredAt !== null || $fallbackExpired);
+        $sub['is_expired_revisi']   = $isExpiredRevisi;
+        $sub['expired_stage_label'] = $isExpiredRevisi && $lastExp ? (string) ($lastExp['stage_label'] ?? '') : '';
+        $sub['expired_stage_short'] = $isExpiredRevisi && $lastExp ? Workflow::stageShort((int) ($lastExp['stage_no'] ?? 0)) : '';
+    }
+
+    /**
+     * Counts units currently occupying each payment scheme quota (Pending, non-expired Revisi, Approved submissions + unlinked contracts).
      *
      * @return array<string, int>
      */
@@ -1832,6 +2070,9 @@ class SubmissionApi extends BaseApiController
                 $b = $db->table('submissions')
                     ->select('payment_method, COUNT(*) AS cnt', false)
                     ->whereIn('status', ['Pending', 'Revisi', 'Approved']);
+                if ($db->fieldExists('expired_at', 'submissions')) {
+                    $b->where('expired_at IS NULL', null, false);
+                }
                 if ($excludeSubId !== null && $excludeSubId > 0) {
                     $b->where('id !=', $excludeSubId);
                 }
@@ -2170,7 +2411,7 @@ class SubmissionApi extends BaseApiController
 
             $html .= '<tr' . $cls . '>';
             $html .= '<td class="center">' . $no++ . '</td>';
-            $html .= '<td class="center"><b>' . $esc($row['unit_code']) . '</b></td>';
+            $html .= '<td class="center">' . $esc($row['unit_code']) . '</td>';
             $html .= '<td>' . $esc($row['buyer_name']) . '</td>';
             $html .= '<td class="num">' . (int) $row['price'] . '</td>';
             $html .= '<td class="num">' . $komisiVal . '</td>';
@@ -2183,7 +2424,7 @@ class SubmissionApi extends BaseApiController
             $html .= '<td>' . $esc($row['payment_method']) . '</td>';
             $html .= '<td class="center">' . $esc($row['periode']) . '</td>';
             $html .= '<td>' . $esc($row['due_date_note']) . '</td>';
-            $html .= '<td class="center">' . $esc(self::statusDisplayLabel((string) $row['status'])) . '</td>';
+            $html .= '<td class="center">' . $esc(self::statusDisplayLabel((string) $row['status'], ! empty($row['is_expired_revisi']))) . '</td>';
             foreach ($cashCols as $cc) {
                 $ym  = $cc['ym'];
                 $has = array_key_exists($ym, $row['cash_in']);
@@ -2334,11 +2575,12 @@ class SubmissionApi extends BaseApiController
             $cls       = ($idx % 2 === 1) ? ' class="zebra"' : '';
             $subDate   = ! empty($s['submitted_at']) ? date('d/m/Y H:i', strtotime((string) $s['submitted_at'])) : '-';
             $stageTxt  = Workflow::stageShort((int) ($s['current_stage'] ?? 1));
-            $statusTxt = self::statusDisplayLabel((string) ($s['status'] ?? 'Pending'));
+            self::attachTimeoutMeta($s);
+            $statusTxt = self::statusDisplayLabel((string) ($s['status'] ?? 'Pending'), ! empty($s['is_expired_revisi']));
 
             $html .= '<tr' . $cls . '>';
             $html .= '<td class="center">' . $no++ . '</td>';
-            $html .= '<td class="center"><b>' . $esc($s['submission_code'] ?? '') . '</b></td>';
+            $html .= '<td class="center">' . $esc($s['submission_code'] ?? '') . '</td>';
             $html .= '<td class="center">' . $esc($subDate) . '</td>';
             $html .= '<td class="center">' . $esc($s['unit_code'] ?? '') . '</td>';
             $html .= '<td>' . $esc($s['buyer_name'] ?? '') . '</td>';
@@ -2471,6 +2713,8 @@ class SubmissionApi extends BaseApiController
             $pct       = 0;
             $rowStatus = ($status === 'Approved' && $remaining === 0 && $price > 0) ? 'Lunas' : $status;
             $bd        = self::resolveCommissionBreakdown($s, $activeRules, $ratePct);
+            $metaCopy  = $s;
+            self::attachTimeoutMeta($metaCopy);
 
             $rows[] = [
                 'id'                  => 0,
@@ -2493,6 +2737,7 @@ class SubmissionApi extends BaseApiController
                 'progress_pct'        => $pct,
                 'paid_months'         => 0,
                 'status'              => $rowStatus,
+                'is_expired_revisi'   => ! empty($metaCopy['is_expired_revisi']),
                 'cash_in'             => $cashIn,
             ];
         }
@@ -2615,13 +2860,17 @@ class SubmissionApi extends BaseApiController
         return $months;
     }
 
-    private static function statusDisplayLabel(string $status): string
+    private static function statusDisplayLabel(string $status, bool $isExpired = false): string
     {
+        if ($status === 'Revisi' && $isExpired) {
+            return 'Kadaluarsa (3 Hari)';
+        }
+
         return match ($status) {
             'Lunas'    => 'Lunas',
             'Approved' => 'Disetujui / Berjalan',
             'Pending'  => 'Diproses',
-            'Revisi'   => 'Revisi (Direksi)',
+            'Revisi'   => 'Revisi / Kadaluarsa',
             'Rejected' => 'Ditolak',
             'mine'     => 'Menunggu Saya',
             default    => $status,

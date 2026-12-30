@@ -1,6 +1,7 @@
 <?= $this->extend('layouts/main') ?>
 
 <?= $this->section('content') ?>
+<?php $defaultRekapYear = max(2026, (int) date('Y')); ?>
 <div class="bcr-page-head">
   <div class="bcr-page-title">
     <h1>Rekap Data Penjualan</h1>
@@ -15,7 +16,7 @@
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
       Cetak
     </button>
-    <a id="rekap-export-btn" href="<?= base_url('api/submissions/export?scope=rekap&year=2026&mode=summary') ?>" class="btn btn--ghost">
+    <a id="rekap-export-btn" href="<?= base_url('api/submissions/export?scope=rekap&year=' . $defaultRekapYear . '&mode=summary') ?>" class="btn btn--ghost">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5"/><path d="M12 15V3"/></svg>
       Export Excel
     </a>
@@ -35,16 +36,16 @@
           <option value="Lunas">Lunas</option>
           <option value="Approved">Berjalan</option>
           <option value="Pending">Diproses</option>
-          <option value="Revisi">Revisi (Direksi)</option>
+          <option value="Revisi">Revisi / Kadaluarsa</option>
           <option value="Rejected">Ditolak</option>
         </select>
         <select class="select" id="rekap-year-select" aria-label="Pilih tahun" onchange="BCR.loadRekap()">
           <option value="all">Semua tahun</option>
-          <?php for ($y = 2026; $y <= 2036; $y++): ?>
-            <option value="<?= $y ?>" <?= $y === 2026 ? 'selected' : '' ?>>Tahun <?= $y ?></option>
+          <?php for ($y = 2026; $y <= max(2036, $defaultRekapYear); $y++): ?>
+            <option value="<?= $y ?>" <?= $y === $defaultRekapYear ? 'selected' : '' ?>>Tahun <?= $y ?></option>
           <?php endfor; ?>
         </select>
-        <button type="button" class="btn btn--ghost" onclick="BCR.resetRekapFilter()">Reset</button>
+        <button type="button" id="rekap-reset-btn" class="btn btn--ghost" onclick="BCR.resetRekapFilter()" hidden>Reset</button>
       </div>
     </div>
 

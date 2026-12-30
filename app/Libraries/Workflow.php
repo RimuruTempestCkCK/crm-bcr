@@ -64,6 +64,11 @@ class Workflow
 
     public const FINAL_STAGE = 5;
 
+    /**
+     * Auto-expiry timeout for each pending approval stage (3 days = 72 hours).
+     */
+    public const APPROVAL_TIMEOUT_HOURS = 72;
+
     public static function normalizeRole(?string $role): string
     {
         return match (strtolower(trim((string) $role))) {

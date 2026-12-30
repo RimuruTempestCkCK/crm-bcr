@@ -35,7 +35,7 @@
           <option value="unpaid">Menunggu pencairan</option>
           <option value="paid">Sudah dicairkan</option>
         </select>
-        <button type="button" class="btn btn--ghost" onclick="BCR.resetFinKomisiFilter()">Reset</button>
+        <button type="button" id="fin-komisi-reset-btn" class="btn btn--ghost" onclick="BCR.resetFinKomisiFilter()" hidden>Reset</button>
       </div>
     </div>
 

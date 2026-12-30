@@ -328,12 +328,14 @@ code,
   border-left-color: #f87171;
 }
 
-.bcr-tl-item.revisi {
+.bcr-tl-item.revisi,
+.bcr-tl-item.expired {
   background: #fefce8;
   border-left-color: #ca8a04;
 }
 
-:root[data-theme='dark'] .bcr-tl-item.revisi {
+:root[data-theme='dark'] .bcr-tl-item.revisi,
+:root[data-theme='dark'] .bcr-tl-item.expired {
   background: rgba(234, 179, 8, 0.16);
   border-left-color: #facc15;
 }
@@ -836,13 +838,21 @@ body.has-drawer-open .bcr-scrim {
 /* Clean, compact search & filter toolbar */
 .orders-toolbar {
   display: grid;
-  grid-template-columns: minmax(220px, 1fr) 200px auto;
+  grid-template-columns: minmax(220px, 1fr) 200px;
   align-items: center;
   gap: 10px;
   margin-bottom: 16px;
 }
 
+.orders-toolbar:has(> .btn:not([hidden])) {
+  grid-template-columns: minmax(220px, 1fr) 200px auto;
+}
+
 .orders-toolbar.bcr-rekap-toolbar {
+  grid-template-columns: minmax(220px, 1fr) 170px 150px;
+}
+
+.orders-toolbar.bcr-rekap-toolbar:has(> .btn:not([hidden])) {
   grid-template-columns: minmax(220px, 1fr) 170px 150px auto;
 }
 
@@ -884,6 +894,10 @@ body.has-drawer-open .bcr-scrim {
   white-space: nowrap;
 }
 
+.orders-toolbar .btn[hidden] {
+  display: none !important;
+}
+
 /* Tables */
 .table-scroll {
   width: 100%;
@@ -918,6 +932,20 @@ body.has-drawer-open .bcr-scrim {
 .badge {
   font-size: 11.5px !important;
   font-weight: 600;
+}
+
+.table tbody td,
+.table tbody td strong,
+.table tbody td b,
+.table tbody .cell-name,
+.table tbody .cell-price,
+.table tbody .bcr-comm-val,
+.table tfoot td {
+  font-weight: 400 !important;
+}
+
+.table tbody .badge {
+  font-weight: 500;
 }
 
 .table .cell-name,
@@ -1087,7 +1115,7 @@ body.has-drawer-open .bcr-scrim {
 }
 
 .bcr-rekap-total td {
-  font-weight: 700;
+  font-weight: 400 !important;
   background: var(--bg-muted);
   border-top: 2px solid var(--border);
   color: #113b31;
@@ -1117,7 +1145,6 @@ body.has-drawer-open .bcr-scrim {
 .bcr-rekap-cell:hover {
   background-color: #d6ebe1 !important;
   color: #113b31;
-  font-weight: 600;
 }
 
 /* Rekap tabs & vertical progress bar */
@@ -2128,6 +2155,155 @@ dialog.bcr-dialog::backdrop {
   color: var(--t-base);
 }
 
+/* Jadwal Pembayaran modal: year filter + compact mobile cards */
+.bcr-sched-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+
+.bcr-sched-title {
+  font-weight: 600;
+  font-size: 13px;
+  color: var(--t-base);
+}
+
+.bcr-sched-years {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+  margin-bottom: 10px;
+  -webkit-overflow-scrolling: touch;
+}
+
+.bcr-sched-year-btn {
+  flex: 0 0 auto;
+  min-height: 36px;
+  padding: 6px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg-surface, #fff);
+  color: var(--t-base);
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+
+.bcr-sched-year-btn:hover {
+  background: var(--bg-hover);
+}
+
+.bcr-sched-year-btn.is-active {
+  background: var(--primary, #113b31);
+  border-color: var(--primary, #113b31);
+  color: #fff;
+}
+
+.bcr-sched-year-btn:focus-visible {
+  outline: 2px solid var(--primary, #113b31);
+  outline-offset: 2px;
+}
+
+:root[data-theme='dark'] .bcr-sched-year-btn {
+  background: #162b25;
+  border-color: #2b5044;
+  color: #e4efea;
+}
+
+:root[data-theme='dark'] .bcr-sched-year-btn.is-active {
+  background: #2b7a64;
+  border-color: #2b7a64;
+  color: #fff;
+}
+
+.bcr-sched-cards {
+  display: none;
+  gap: 8px;
+}
+
+.bcr-sched-card {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px;
+  background: var(--bg-surface, #fff);
+  display: grid;
+  gap: 8px;
+}
+
+:root[data-theme='dark'] .bcr-sched-card {
+  background: #162b25;
+  border-color: #2b5044;
+}
+
+.bcr-sched-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.bcr-sched-card-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  font-size: 12.5px;
+}
+
+.bcr-sched-card-lbl {
+  display: block;
+  font-size: 11px;
+  color: var(--t-muted);
+  margin-bottom: 2px;
+}
+
+.bcr-sched-card-val {
+  font-variant-numeric: tabular-nums;
+  color: var(--t-base);
+}
+
+.bcr-sched-card-note {
+  font-size: 12px;
+  color: var(--t-muted);
+  line-height: 1.4;
+}
+
+@media (max-width: 679px) {
+  .bcr-sched-table-wrap {
+    display: none !important;
+  }
+
+  .bcr-sched-cards {
+    display: grid;
+  }
+
+  .bcr-sched-year-btn {
+    min-height: 44px;
+    padding: 8px 14px;
+    font-size: 13px;
+  }
+
+  .bcr-sched-card .btn {
+    width: 100%;
+    min-height: 44px;
+    justify-content: center;
+  }
+
+  .bcr-sched-head .btn {
+    min-height: 44px;
+  }
+
+  .bcr-dialog .bcr-info-grid.bcr-sched-summary {
+    grid-template-columns: 1fr 1fr !important;
+    gap: 10px 12px !important;
+  }
+}
+
 .bcr-decision {
   border: 1px solid var(--border);
   background: var(--primary-soft);
@@ -2580,6 +2756,14 @@ input[type="month"].input::-webkit-calendar-picker-indicator {
 
   .bcr-card-toolbar .orders-toolbar.bcr-rekap-toolbar {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  }
+
+  .bcr-card-toolbar .orders-toolbar.bcr-rekap-toolbar:not(:has(> .btn:not([hidden]))) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .bcr-card-toolbar .orders-toolbar:not(.bcr-rekap-toolbar):not(:has(> .btn:not([hidden]))) .select {
+    grid-column: 1 / -1;
   }
 
   .bcr-card-toolbar .orders-toolbar .bcr-search-field {
