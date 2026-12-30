@@ -21,5 +21,6 @@ class DatabaseSeeder extends Seeder
         $this->call('PaymentSchemeSeeder');
         $this->call('CommissionRuleSeeder');
         $this->call('UnitSeeder');
+        $this->call('RekapPenjualanSeeder');
     }
 }
